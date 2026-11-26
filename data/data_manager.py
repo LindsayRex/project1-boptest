@@ -71,10 +71,10 @@ class Data_Manager(object):
         '''
 
         # Find the kpi.json
-        try:
+        if self.case is not None and hasattr(self.case, 'kpi_json'):
             # Case when we are loading data into a test case
             kpi_json = self.case.kpi_json
-        except AttributeError:
+        else:
             # Case when we are saving data into a compiled fmu
             with open(self.kpi_path,'r') as f:
                 kpi_json = json.loads(f.read())
@@ -191,7 +191,7 @@ class Data_Manager(object):
                     'intention is to store data from this file into the '\
                     'test case data, make sure that the file includes a '\
                     'column with time in the header indicating the '\
-                    'seconds from the beginning of the year', Warning)
+                    'seconds from the beginning of the year', Warning, stacklevel=2)
                     print(f)
 
     def save_data_and_jsons(self, fmu_path):
@@ -309,6 +309,9 @@ class Data_Manager(object):
 
         '''
 
+        if self.case is None:
+            raise ValueError('Data_Manager.get_data() requires an attached testcase.')
+
         # Filter the requested data columns
         if variables is not None:
             if category is not None:
@@ -380,6 +383,9 @@ class Data_Manager(object):
 
         '''
 
+        if self.case is None:
+            raise ValueError('Data_Manager.load_data_and_jsons() requires an attached testcase.')
+
         # Point to the fmu zip file
         with zipfile.ZipFile(self.case.fmupath, 'r') as z_fmu:
             # The following will work in any OS because the zip format
@@ -422,10 +428,8 @@ class Data_Manager(object):
             # Get zone and boundary data keys allowed
             zon_keys, bou_keys = self._get_zone_and_boundary_keys()
 
-
-            # Initialize test case data frame
-            self.case.data = \
-                pd.DataFrame(index=index).rename_axis('time')
+            # Collect resampled columns into a dict first to avoid DataFrame fragmentation warnings
+            loaded_cols = {}
 
             # Load the test case data
             for f in files:
@@ -451,14 +455,10 @@ class Data_Manager(object):
                             for category in self.categories:
                                 # Use linear interpolation for continuous variables
                                 if any(col.startswith(key) for key in self.categories['weather']):
-
-                                    self.case.data.loc[:,col] = np.interp(self.case.data.index,\
-                                                                         df['time'],df[col])
+                                    loaded_cols[col] = np.interp(index, df['time'], df[col])
                                 # Use forward fill for discrete variables
                                 elif any(col.startswith(key) for key in self.categories[category]):
-
-                                    self.case.data.loc[:,col] = self.interp0(self.case.data.index,\
-                                                                         df['time'].values,df[col].values)
+                                    loaded_cols[col] = self.interp0(index, df['time'].values, df[col].values)
 
                 else:
                     warnings.warn('The following file does not have '\
@@ -466,8 +466,8 @@ class Data_Manager(object):
                     'be used from this file as test case data.', Warning, stacklevel=2)
                     print(f)
 
-        # Convert any string formatted numbers to floats.
-        self.case.data = self.case.data.astype(float)
+        # Build test case DataFrame in one shot and convert numeric strings to float
+        self.case.data = pd.DataFrame(loaded_cols, index=index).rename_axis('time').astype(float)
 
     def get_data_metadata(self):
         '''Get the metadata of the test case data variables.
@@ -486,6 +486,9 @@ class Data_Manager(object):
             }
 
         '''
+
+        if self.case is None:
+            raise ValueError('Data_Manager.get_data_metadata() requires an attached testcase.')
 
         data_metadata = dict()
         for key in self.case.data.columns:
@@ -507,6 +510,8 @@ class Data_Manager(object):
                 metadata = self.categories['internalGains'][var]
             elif var in self.categories['setpoints']:
                 metadata = self.categories['setpoints'][var]
+            else:
+                raise KeyError('Unknown data variable category for key: {0}'.format(key))
             # Add key with metadata to dictionary
             data_metadata[key] = metadata
 
@@ -528,6 +533,9 @@ class Data_Manager(object):
             Interpolated dataframe
 
         '''
+        if self.case is None:
+            raise ValueError('Data_Manager.interpolate_data() requires an attached testcase.')
+
         for key in df.keys():
             # Use linear interpolation for continuous variables
             if key in self.categories['weather']:

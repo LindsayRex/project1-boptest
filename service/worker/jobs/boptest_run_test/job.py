@@ -160,7 +160,7 @@ class Job:
         try:
             return handler(params)
         except Exception as e:
-            raise Job.InvalidRequestError(e)
+            raise Job.InvalidRequestError(e) from e
 
     def process_messages(self):
         request_id = False

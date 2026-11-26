@@ -217,8 +217,12 @@ def parse_instances(model_path, file_name, tool='JModelica', algorithm='Cvode', 
         z_fmu = zipfile.ZipFile(fmu_path, 'r')
         xml = ET.fromstring(z_fmu.read('modelDescription.xml'))
         z_fmu.close()
-        scalar_variables = xml.find('ModelVariables').findall('ScalarVariable')
-        simple_types = xml.find('TypeDefinitions').findall('SimpleType')
+        mv_el = xml.find('ModelVariables')
+        td_el = xml.find('TypeDefinitions')
+        if mv_el is None or td_el is None:
+            raise ValueError('FMU modelDescription.xml is missing ModelVariables or TypeDefinitions.')
+        scalar_variables = mv_el.findall('ScalarVariable')
+        simple_types = td_el.findall('SimpleType')
         signal_types = get_signal_types_dymola(simple_types)
     # Find instances of 'Overwrite' or 'Read'
     for var in allvars:
@@ -408,7 +412,7 @@ def write_wrapper(model_path, file_name, instances, tool='JModelica', algorithm=
     # If there are not, write and export wrapper model
     else:
         # Warn user
-        warnings.warn('No signal exchange block instances found in model.  Exporting model as is.')
+        warnings.warn('No signal exchange block instances found in model.  Exporting model as is.', stacklevel=2)
         # Compile fmu
         if tool == 'JModelica':
             from pymodelica import compile_fmu

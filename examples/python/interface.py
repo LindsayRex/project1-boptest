@@ -12,7 +12,6 @@ imported from a different module.
 import requests
 import sys
 import time
-import numpy as np
 from examples.python.custom_kpi.custom_kpi_calculator import CustomKPI
 from examples.python.controllers.controller import Controller
 import json
@@ -186,7 +185,7 @@ def control_test(testcase_name, control_module='', start_time=0, warmup_period=0
         res = requests.get('{0}/scenario/{1}'.format(url,testid)).json()
         print('Current Scenario Setting:\t{0}'.format(res))
         # Simulation Loop
-        for t in range(total_time_steps):
+        for _t in range(total_time_steps):
             # Advance simulation with control input value(s)
             y = check_response(requests.post('{0}/advance/{1}'.format(url,testid), json=u))
             # If simulation is complete break simulation loop

@@ -195,9 +195,14 @@ def find_days(heat, cool, data='simulate', plot=False, cooling_negative=False,
     if (heat is not None) and (cool is not None):
         df_available_daily_sum = pd.DataFrame(index=df_available_daily.index, columns=df_available_daily.columns)
         # For every day, integrate heating and cooling load
-        for d in df_available_daily.index:
+        raw_secs = np.asarray(df_raw.index / pd.Timedelta(seconds=1), dtype=float)
+        raw_days = (raw_secs // 86400).astype(int)
+        raw_sec_of_day = raw_secs % 86400
+        daily_days = (np.asarray(df_available_daily.index / pd.Timedelta(seconds=1), dtype=float) // 86400).astype(int)
+        for d, d_day in zip(df_available_daily.index, daily_days, strict=True):
+            day_mask = raw_days == d_day
             for c in df_available_daily_sum.columns:
-                df_available_daily_sum.loc[d,c] = np.trapezoid(df_raw[c][df_raw.index.days==d.days], df_raw.index.seconds[df_raw.index.days==d.days])
+                df_available_daily_sum.loc[d,c] = np.trapezoid(df_raw[c][day_mask], raw_sec_of_day[day_mask])
         # Calculate mix day
         mix = df_available_daily_sum[heat]+df_available_daily_sum[cool]-abs(df_available_daily_sum[heat]-df_available_daily_sum[cool])
         mix_day = mix.astype(float).idxmax().days

@@ -53,6 +53,12 @@ class TestCase(object):
         self.fmupath = fmupath
         if not os.path.exists(fmupath) or not os.path.isfile(fmupath):
             raise Exception("The test case FMU cannot be found. Check TESTCASE name entered correctly.")
+        # Pre-declare attributes populated by Data_Manager.load_data_and_jsons() and initialize()
+        self.config_json: dict = {}
+        self.days_json: dict = {}
+        self.kpi_json: dict = {}
+        self.data = pd.DataFrame()
+        self.start_time: float | None = None
         # Instantiate a data manager for this test case
         self.data_manager = Data_Manager(testcase=self)
         # Load data and the kpis_json for the test case
@@ -276,6 +282,14 @@ class TestCase(object):
         if hasattr(self, 'tic_time'):
             self.tac_time = time.time()
             self.elapsed_control_time_ratio = np.append(self.elapsed_control_time_ratio, (self.tac_time-self.tic_time)/self.step)
+
+        # Guard against advance() called before a successful initialize()
+        if not hasattr(self, 'start_time') or self.start_time is None:
+            payload = None
+            status = 400
+            message = "TestCase must be initialized before calling advance()."
+            logging.error(message)
+            return status, message, payload
 
         # Set final time
         self.final_time = self.start_time + self.step
@@ -1379,7 +1393,7 @@ class TestCase(object):
                         unit = 'ppm'
                     else:
                         logging.error(e)
-                        raise Exception(e)
+                        raise Exception(e) from e
                 description = fmu.get_variable_description(var)
                 if inputs:
                     mini = fmu.get_variable_min(var)

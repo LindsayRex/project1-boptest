@@ -58,6 +58,35 @@ class KPI_Calculator(object):
                         'SolarThermalPower',
                         'FreshWaterFlowRate']
 
+        # Pre-declare KPI storage attributes for static type checkers
+        self.i_last_tdis = 0
+        self.i_last_idis = 0
+        self.i_last_ener = 0
+        self.i_last_cost = 0
+        self.i_last_emis = 0
+        self.i_last_pele = 0
+        self.i_last_pgas = 0
+        self.i_last_pdih = 0
+        self.i_last_atvl = 0
+        self.tdis_dict = OrderedDict()
+        self.tdis_dict_by_source = OrderedDict()
+        self.idis_dict = OrderedDict()
+        self.idis_dict_by_source = OrderedDict()
+        self.ener_dict = OrderedDict()
+        self.ener_dict_by_source = OrderedDict()
+        self.cost_dict = OrderedDict()
+        self.cost_dict_by_source = OrderedDict()
+        self.emis_dict = OrderedDict()
+        self.emis_dict_by_source = OrderedDict()
+        self.pele_dict: OrderedDict | None = OrderedDict()
+        self.pele_dict_by_source = OrderedDict()
+        self.pgas_dict: OrderedDict | None = OrderedDict()
+        self.pgas_dict_by_source = OrderedDict()
+        self.pdih_dict: OrderedDict | None = OrderedDict()
+        self.pdih_dict_by_source = OrderedDict()
+        self.atvl_dict = OrderedDict()
+        self.atvl_dict_by_source = OrderedDict()
+
         # Initialize KPI Calculator variables
         self.initialize_kpi_vars('tdis')
         self.initialize_kpi_vars('idis')
@@ -114,6 +143,7 @@ class KPI_Calculator(object):
         elif label=='pele':
             # Initialize sources of electricity usage
             self.sources_pele = []
+            self.pele_dict = OrderedDict()
             for source in self.sources:
                 if 'ElectricPower' in source  and \
                 source in self.case.kpi_json.keys():
@@ -124,6 +154,7 @@ class KPI_Calculator(object):
         elif label=='pgas':
             # Initialize sources of gas usage
             self.sources_pgas = []
+            self.pgas_dict = OrderedDict()
             for source in self.sources:
                 if 'GasPower' in source  and \
                 source in self.case.kpi_json.keys():
@@ -134,6 +165,7 @@ class KPI_Calculator(object):
         elif label=='pdih':
             # Initialize sources of district heating usage
             self.sources_pdih = []
+            self.pdih_dict = OrderedDict()
             for source in self.sources:
                 if 'DistrictHeatingPower' in source  and \
                 source in self.case.kpi_json.keys():
@@ -410,6 +442,8 @@ class KPI_Calculator(object):
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pele_tot = peak
             # Find contributions to peak by each signal across all sources
+            if self.pele_dict is None:
+                self.pele_dict = OrderedDict()
             for source in self.sources_pele:
                 for signal in self.case.kpi_json[source]:
                     self.pele_dict[signal] = df_pow_data_all.loc[i,signal]
@@ -458,6 +492,8 @@ class KPI_Calculator(object):
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pgas_tot = peak
             # Find contributions to peak by each signal across all sources
+            if self.pgas_dict is None:
+                self.pgas_dict = OrderedDict()
             for source in self.sources_pgas:
                 for signal in self.case.kpi_json[source]:
                     self.pgas_dict[signal] = df_pow_data_all.loc[i,signal]
@@ -506,6 +542,8 @@ class KPI_Calculator(object):
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pdih_tot = peak
             # Find contributions to peak by each signal across all sources
+            if self.pdih_dict is None:
+                self.pdih_dict = OrderedDict()
             for source in self.sources_pdih:
                 for signal in self.case.kpi_json[source]:
                     self.pdih_dict[signal] = df_pow_data_all.loc[i,signal]
@@ -816,22 +854,3 @@ class KPI_Calculator(object):
         self.case.ppks = ppks
 
         return ppks
-
-
-if __name__ == "__main__":
-    '''Nested pie chart example'''
-    ene_dict = {'Heating_damper_y':50.,
-                'Heating_HP_pump_y':160.,
-                'Heating_pump_y':25.,
-                'Cooling_fan_y':80.,
-                'Heating_HP_fan_y':30.,
-                'Heating_HP_prueba_y':0.,
-                'Cooling_pump_y':80.,
-                'Lighting_floor_1_zone1_lamp1_y':15.,
-                'Lighting_floor_1_zone1_lamp2_y':23.,
-                'Lighting_floor_1_zone2_y':87.,
-                'Lighting_floor_2_y':37.}
-
-    cal = KPI_Calculator(testcase=None)
-    ene_tree = cal.get_dict_tree(ene_dict)
-    cal.plot_nested_pie(ene_tree)

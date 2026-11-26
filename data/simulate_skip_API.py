@@ -50,8 +50,10 @@ def simulate_skip_API(start_time=0, length=3.1536e+7,
             case.options['filter'].append('mod.'+point)
     
     # Simulate
-    res = case._TestCase__simulation(start_time=start_time,
-                                     end_time=start_time+length)
+    res = case._TestCase__simulation(  # ty: ignore[unresolved-attribute]
+        start_time=start_time,
+        end_time=start_time+length,
+    )
 
     # Gather and store results
     y['time'] = np.append(y['time'], res['time'][1:])

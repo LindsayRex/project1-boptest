@@ -41,12 +41,14 @@ _log = ModuleLogger(globals())
 objects = {}
 inputs = {}
 activation_signal = {}
-nextState = None
+nextState = {'payload': {}}
 g = None
 
 baseurl = "http://127.0.0.1:80"
-boptest_measurements = None
-boptest_inputs = None
+testid = None
+vendor_id = 999
+boptest_measurements = {'payload': {}}
+boptest_inputs = {'payload': {}}
 advance_counter = 0
 
 # TODO - what should some of the BOPTEST objects be - maybe
@@ -95,7 +97,7 @@ def create_objects(app, configfile, oncommand):
 
     if _debug:
         create_objects._debug("create_objects %r", app)
-    global objects, inputs, g, nextState
+    global g
 
     g= rdflib.Graph()
     g.parse(configfile)
@@ -178,7 +180,7 @@ class BOPTESTUpdater(RecurringTask):
     def process_task(self):
         """Read the current simulation data from the API and set the object values."""
 
-        global objects, inputs, baseurl, testid, advance_counter
+        global advance_counter
 
         if _debug and (advance_counter > self.advance_counter):
             self._debug("update_boptest_data")
@@ -190,7 +192,7 @@ class BOPTESTUpdater(RecurringTask):
 
         signals = {}
 
-        for signal_name, signal_activation in activation_signal.items():
+        for _signal_name, signal_activation in activation_signal.items():
             signals[signal_activation] = 0.0
 
         # For "commandable" objects, BACnet maintains a priorityArray that can be written to from levels 1-16, which are
@@ -278,7 +280,7 @@ class ReadPropertyMultipleApplication(
 
 @bacpypes_debugging
 def main():
-    global vendor_id, g, baseurl
+    global baseurl
 
     parser = ConfigArgumentParser(description=__doc__)
 
