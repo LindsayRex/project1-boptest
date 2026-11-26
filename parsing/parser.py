@@ -64,7 +64,7 @@ def compile_fmu_dymola(model_path, algorithm='Cvode', tolerance=1e-6):
         f.write('translateModelFMU("{0}", false, "", "2", "csSolver", false, 0, fill("",0));\n'.format(model_path))
         f.write('exit();')
     process = subprocess.Popen(['dymola','compile_fmu.mos', '/nowindow'])
-    while process.poll() == None:
+    while process.poll() is None:
         time.sleep(10)
         print('Waiting for Dymola to finish compiling {0}.  Checking again in 10 seconds...'.format(fmu_path))
     print('Dymola finished compiling {0}.'.format(fmu_path))
@@ -242,7 +242,7 @@ def parse_instances(model_path, file_name, tool='JModelica', algorithm='Cvode', 
             if tool == 'Dymola':
                 try:
                     unit = fmu.get_variable_unit(instance+'.y')
-                except:
+                except Exception:
                     if 'CO2' in instance:
                         print('{0} does not have a unit. Assuming "ppm".'.format(instance))
                         unit = 'ppm'
@@ -370,9 +370,9 @@ def write_wrapper(model_path, file_name, instances, tool='JModelica', algorithm=
                 input_activate_w_info[block] = _make_var_name(block,style='input_activate',description='Activation for {0}'.format(instances['Overwrite'][block]['Description']))
                 input_activate_wo_info[block] = _make_var_name(block,style='input_activate')
                 # Instantiate input signal
-                f.write('\tModelica.Blocks.Interfaces.RealInput {0};\n'.format(input_signals_w_info[block], block))
+                f.write('\tModelica.Blocks.Interfaces.RealInput {0};\n'.format(input_signals_w_info[block]))
                 # Instantiate input activation
-                f.write('\tModelica.Blocks.Interfaces.BooleanInput {0};\n'.format(input_activate_w_info[block], block))
+                f.write('\tModelica.Blocks.Interfaces.BooleanInput {0};\n'.format(input_activate_w_info[block]))
             # Add outputs for every read block and overwrite block
             f.write('\t// Out read\n')
             for i in ['Read', 'Overwrite']:
