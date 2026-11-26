@@ -188,6 +188,7 @@ markers = [
     # ── Environment / Runtime Resource Gates ──────────────────────────────────
     "pyfmi: Requires PyFMI / Assimulo runtime to simulate compiled FMUs (auto-skipped when pyfmi is absent).",
     "slow: Multi-day FMU simulations or deep high-budget fuzz runs.",
+    "allure_meta: Fallback metadata marker emitted by tests.support.allure_helpers when allure-pytest is not installed.",
 ]
 
 # ── Coverage Configuration (`pytest --cov`) ───────────────────────────────────

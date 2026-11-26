@@ -12,10 +12,11 @@ every decorator degrades cleanly to an identity no-op so tests still execute wit
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
+
+import pytest
 
 try:
     import allure as _allure  # type: ignore[import-untyped]
@@ -24,8 +25,6 @@ try:
 except ImportError:  # pragma: no cover
     _allure = None
     ALLURE_AVAILABLE = False
-
-_F = TypeVar("_F", bound=Callable[..., Any])
 
 
 class Severity:
@@ -38,36 +37,34 @@ class Severity:
     TRIVIAL = _allure.severity_level.TRIVIAL if _allure is not None else "trivial"
 
 
-def _noop_decorator(*_args: Any, **_kwargs: Any) -> Callable[[_F], _F]:
-    def _wrap(fn: _F) -> _F:
-        return fn
-
-    return _wrap
+def _noop_mark(kind: str, value: Any) -> pytest.MarkDecorator:
+    """Return a valid pytest.MarkDecorator so pytestmark=[epic(...)] works without allure-pytest."""
+    return pytest.mark.allure_meta(kind, str(value))
 
 
-def epic(name: str) -> Callable[[_F], _F]:
-    """Tag a test or class with an Allure Epic (top-level verification layer)."""
-    return _allure.epic(name) if _allure is not None else _noop_decorator(name)
+def epic(name: str) -> Any:
+    """Tag a test, class, or module (via pytestmark) with an Allure Epic."""
+    return _allure.epic(name) if _allure is not None else _noop_mark("epic", name)
 
 
-def feature(name: str) -> Callable[[_F], _F]:
-    """Tag a test or class with an Allure Feature (BOPTEST subsystem)."""
-    return _allure.feature(name) if _allure is not None else _noop_decorator(name)
+def feature(name: str) -> Any:
+    """Tag a test, class, or module (via pytestmark) with an Allure Feature."""
+    return _allure.feature(name) if _allure is not None else _noop_mark("feature", name)
 
 
-def story(name: str) -> Callable[[_F], _F]:
+def story(name: str) -> Any:
     """Tag a test or class with an Allure Story (mathematical law or defect class)."""
-    return _allure.story(name) if _allure is not None else _noop_decorator(name)
+    return _allure.story(name) if _allure is not None else _noop_mark("story", name)
 
 
-def severity(level: Any) -> Callable[[_F], _F]:
+def severity(level: Any) -> Any:
     """Tag a test or class with an Allure Severity (BLOCKER / CRITICAL / NORMAL / MINOR)."""
-    return _allure.severity(level) if _allure is not None else _noop_decorator(level)
+    return _allure.severity(level) if _allure is not None else _noop_mark("severity", level)
 
 
-def description(text: str) -> Callable[[_F], _F]:
+def description(text: str) -> Any:
     """Attach a plain-language Allure description to a test."""
-    return _allure.description(text) if _allure is not None else _noop_decorator(text)
+    return _allure.description(text) if _allure is not None else _noop_mark("description", text)
 
 
 def step(title: str):
