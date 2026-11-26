@@ -106,8 +106,8 @@ equation
           68,60}}, color={255,0,255}));
   connect(TZon, errCoo.u1) annotation (Line(points={{-120,0},{-80,0},{-80,-20},
           {-56,-20}}, color={0,0,127}));
-  connect(TSetCoo.y[1], errCoo.u2) annotation (Line(points={{-79,80},{-76,80},{
-          -76,-40},{-48,-40},{-48,-28}}, color={0,0,127}));
+  connect(oveTSetCoo.y, errCoo.u2) annotation (Line(points={{-49,80},{-48,80},{
+          -48,-40},{-48,-28}}, color={0,0,127}));
   connect(add.y, fanLim.u)
     annotation (Line(points={{61,0},{68,0}}, color={0,0,127}));
   connect(fanLim.y, yFan)
