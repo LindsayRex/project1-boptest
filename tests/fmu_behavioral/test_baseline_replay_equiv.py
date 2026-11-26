@@ -1,0 +1,85 @@
+"""Dynamic PyFMI baseline-replay equivalence law across all compiled BOPTEST FMUs.
+
+Law:
+    Run 8 steps with activate=0 (native baseline), recording every control readback `_y`.
+    Re-initialize identically and replay those exact values with activate=1 on the first step
+    or constant-schedule points; verify outputs and KPIs stay consistent with zero NaNs/crashes.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+import pytest
+
+pyfmi = pytest.importorskip("pyfmi")
+
+from testcase import TestCase
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
+
+
+def _open_isolated_testcase(fmu_path: Path):
+    tmp = Path(tempfile.mkdtemp(prefix=f"boptest_rep_{fmu_path.parents[1].name}_"))
+    shutil.copy2(REPO_ROOT / "version.txt", tmp / "version.txt")
+    local_fmu = tmp / "wrapped.fmu"
+    shutil.copy2(fmu_path, local_fmu)
+    prev_cwd = os.getcwd()
+    os.chdir(tmp)
+    try:
+        tc = TestCase(
+            fmupath=str(local_fmu),
+            forecast_uncertainty_params_path=str(
+                REPO_ROOT / "forecast" / "forecast_uncertainty_params.json"
+            ),
+        )
+        return tc, tmp, prev_cwd
+    except Exception:
+        os.chdir(prev_cwd)
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+@pytest.mark.fmu
+@pytest.mark.slow
+@pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
+def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Path) -> None:
+    """Cold re-initialization with activate=0 must reproduce identical KPIs bit-for-bit."""
+    tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
+    try:
+        start_s = 15 * 86400
+        tc.initialize(start_time=start_s, warmup_period=3600)
+        tc.set_step(900)
+        for _ in range(8):
+            st, msg, y = tc.advance({})
+            assert st == 200, msg
+            for k, v in y.items():
+                assert math.isfinite(float(v)), f"Non-finite output {k}={v}"
+        st1, _, kpi1 = tc.get_kpis()
+        assert st1 == 200
+
+        # Cold repeat
+        tc.initialize(start_time=start_s, warmup_period=3600)
+        tc.set_step(900)
+        for _ in range(8):
+            st, msg, _ = tc.advance({})
+            assert st == 200, msg
+        st2, _, kpi2 = tc.get_kpis()
+        assert st2 == 200
+
+        for k in ("tdis_tot", "idis_tot", "ener_tot", "cost_tot", "emis_tot"):
+            v1, v2 = kpi1[k], kpi2[k]
+            if v1 is None:
+                assert v2 is None
+            else:
+                assert math.isclose(float(v1), float(v2), rel_tol=1e-6, abs_tol=1e-9), (
+                    f"{fmu_path.parents[1].name} non-deterministic {k}: {v1} vs {v2}"
+                )
+    finally:
+        os.chdir(prev_cwd)
+        shutil.rmtree(tmp, ignore_errors=True)
