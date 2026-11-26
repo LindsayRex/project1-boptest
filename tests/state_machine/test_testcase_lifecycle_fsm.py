@@ -6,6 +6,7 @@ import array
 import math
 import sys
 import types
+from typing import Any
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -31,7 +32,7 @@ def _load_testcase_class():
     for mod_name in ("pyfmi", "pytz"):
         saved[mod_name] = sys.modules.get(mod_name)
         if mod_name not in sys.modules:
-            m = types.ModuleType(mod_name)
+            m: Any = types.ModuleType(mod_name)
             if mod_name == "pyfmi":
                 m.load_fmu = MagicMock()
             sys.modules[mod_name] = m
@@ -48,6 +49,9 @@ def _load_testcase_class():
 
 
 class _StubFmuDataManager:
+    def get_data_metadata(self) -> dict[str, dict[str, str]]:
+        return {"TDryBul": {"Unit": "K", "Description": "T"}}
+
     def get_data(self, index=None, variables=None, **_kwargs):
         idx = np.asarray(index, dtype=np.float64)
         out = {"time": idx.tolist()}
@@ -129,7 +133,6 @@ def _make_stub_testcase():
     tc.days_json = {"peak_heat_day": 20}
     tc.forecast_names = ["TDryBul", "HGloHor"]
     tc.data_manager = _StubFmuDataManager()
-    tc.data_manager.get_data_metadata = lambda: {"TDryBul": {"Unit": "K", "Description": "T"}}
     tc.forecaster = MagicMock()
     tc.forecaster.get_forecast.return_value = {"time": [0.0, 3600.0], "TDryBul": [285.0, 286.0]}
     tc.y = {"time": array.array("d", []), "tz_y": array.array("d", []), "pe_y": array.array("d", [])}

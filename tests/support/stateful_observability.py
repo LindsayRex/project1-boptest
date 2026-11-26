@@ -22,7 +22,7 @@ Zero overhead when ``HYPOTHESIS_EXPERIMENTAL_OBSERVABILITY`` is not enabled.
 
 from __future__ import annotations
 
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from hypothesis import event
 from hypothesis.stateful import (
@@ -98,7 +98,8 @@ def instrument_state_machine(cls: _T) -> _T:
             for rule_name in getattr(type(self), _DECLARED_ATTR, ()):
                 _emit(f"rule:declared:{rule_name}")
 
-        cls.__init__ = _declaring_init  # type: ignore[method-assign]
+        cls_any: Any = cls
+        cls_any.__init__ = _declaring_init
         setattr(cls, _INIT_FLAG, True)
 
     return cls

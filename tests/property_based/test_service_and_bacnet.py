@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import sys
 import types
+from typing import Any
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -39,7 +40,7 @@ def _load_job_class():
     for name in stub_names:
         saved[name] = sys.modules.get(name)
         if name not in sys.modules:
-            mod = types.ModuleType(name)
+            mod: Any = types.ModuleType(name)
             if name == "boptest.lib.testcase":
                 mod.TestCase = MagicMock()
             elif name == "msgpack":
@@ -132,7 +133,7 @@ def test_boptest_submit_reads_env_at_instantiation_not_import_time(monkeypatch) 
     """BoptestSubmit() must resolve BOPTEST_SERVER at __init__ call time, not import time (B008)."""
     saved = sys.modules.get("requests_toolbelt")
     if saved is None:
-        stub = types.ModuleType("requests_toolbelt")
+        stub: Any = types.ModuleType("requests_toolbelt")
         stub.MultipartEncoder = MagicMock()
         sys.modules["requests_toolbelt"] = stub
     try:

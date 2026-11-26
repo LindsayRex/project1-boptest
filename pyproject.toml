@@ -260,6 +260,29 @@ ignore = [
     "RUF003",
 ]
 
+# ── ty Static Type Checker Configuration ──────────────────────────────────────
+# Enforces static type soundness across BOPTEST's Python runtime and the entire
+# `tests/` verification pyramid without requiring optional FMI/BACnet/K8s C deps.
+[tool.ty.rules]
+unresolved-import = "ignore"
+
+[tool.ty.src]
+include = [
+    "testcase.py",
+    "kpis",
+    "forecast",
+    "data",
+    "parsing",
+    "service/worker",
+    "service/provision",
+    "bacnet/BopTestProxy.py",
+    "bacnet/create_ttl.py",
+    "examples/python/controllers",
+    "examples/python/custom_kpi",
+    "examples/python/interface.py",
+    "tests",
+]
+
 # ── pytestmut Configuration (Google Diff-Local "Little Bit Often" Method) ─────
 # See:
 #   - Petrovic & Ivankovic (Google), "State of Mutation Testing at Google",
@@ -275,8 +298,10 @@ paths = [
     "kpis/kpi_calculator.py",
     "forecast/forecaster.py",
     "forecast/error_emulator.py",
+    "data/data_generator.py",
     "data/data_manager.py",
     "data/find_days.py",
+    "data/get_html_IO.py",
     "data/simulate_skip_API.py",
     "parsing/parser.py",
     "parsing/simulate.py",
@@ -285,6 +310,7 @@ paths = [
     "service/worker/jobs/boptest_run_test/job.py",
     "service/provision/boptest_submit/boptest_submit.py",
     "bacnet/BopTestProxy.py",
+    "bacnet/create_ttl.py",
     "examples/python/controllers/pid.py",
     "examples/python/controllers/pidTwoZones.py",
     "examples/python/controllers/sup.py",
@@ -293,6 +319,10 @@ paths = [
     "examples/python/custom_kpi/custom_kpi_calculator.py",
     "examples/python/custom_kpi/custom_kpis_example.py",
     "examples/python/interface.py",
+    "examples/python/testcase1.py",
+    "examples/python/testcase1_scenario.py",
+    "examples/python/testcase2.py",
+    "examples/python/testcase3.py",
 ]
 exclude = [
     "tests/*",

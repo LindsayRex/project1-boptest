@@ -60,6 +60,10 @@ class _FsmCase:
         self.area = area
         self.initial_time = 0.0
         self.elapsed_control_time_ratio = [0.005]
+        self.ener_dict_by_source: dict[str, float] = {}
+        self.cost_dict_by_source: dict[str, float] = {}
+        self.emis_dict_by_source: dict[str, float] = {}
+        self.atvl_dict_by_source: dict[str, float] = {}
         self.kpi_json = {
             "AirZoneTemperature[1]": ["tz_y"],
             "CO2Concentration[1]": ["co2_y"],

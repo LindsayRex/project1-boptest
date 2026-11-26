@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -27,7 +28,7 @@ def _load_job_class():
     for name in ("boto3", "redis", "msgpack", "boptest", "boptest.lib", "boptest.lib.testcase"):
         saved[name] = sys.modules.get(name)
         if name not in sys.modules:
-            m = types.ModuleType(name)
+            m: Any = types.ModuleType(name)
             if name == "boptest.lib.testcase":
                 m.TestCase = MagicMock()
             elif name == "msgpack":

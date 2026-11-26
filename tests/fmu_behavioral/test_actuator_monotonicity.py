@@ -144,46 +144,111 @@ def test_bestest_air_precooling_below_21c_never_triggers_gas_boiler() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _select_monotonic_thermal_overrides(tc) -> tuple[dict[str, float], dict[str, float], list[str]]:
+    """Select physically monotonic (low_cmd, high_cmd, zone_temp_outputs) for ANY BOPTEST FMU.
+
+    Covers all 12 compiled BOPTEST testcases with ZERO skips:
+    - Zone heating setpoints (`*TSet*Hea*`, `*oveTSet_u`, `*oveTsetZon_u`)
+    - Direct thermal power actuators (`oveAct*_u`)
+    - Supply air / hydronic heating supply temperature + reheat valve overrides
+    """
+    tz_y = [k for k in tc.output_names if "TRoo" in k or "TZon" in k]
+    assert tz_y, f"No zone temperature outputs found in {tc.output_names[:10]}"
+
+    def _pair_bounds(keys: list[str], lo_target: float, hi_target: float) -> tuple[dict[str, float], dict[str, float]]:
+        u_lo: dict[str, float] = {}
+        u_hi: dict[str, float] = {}
+        for k in keys:
+            mn = float(tc.inputs_metadata[k]["Minimum"])
+            mx = float(tc.inputs_metadata[k]["Maximum"])
+            u_lo[k] = max(mn, min(mx, lo_target))
+            u_lo[k[:-2] + "_activate"] = 1
+            u_hi[k] = max(mn, min(mx, hi_target))
+            u_hi[k[:-2] + "_activate"] = 1
+        return u_lo, u_hi
+
+    # 1. Zone heating setpoint overrides (covers bestest_air, bestest_hydronic, bestest_hydronic_heat_pump,
+    #    multizone_residential_hydronic, testcase2, twozone_apartment_hydronic)
+    z_set = [
+        k
+        for k in tc.input_names
+        if k.endswith("_u")
+        and (
+            ("tset" in k.lower() and "hea" in k.lower())
+            or k == "oveTSet_u"
+            or "ovetsetzon" in k.lower()
+        )
+    ]
+    if z_set:
+        u_lo, u_hi = _pair_bounds(z_set, 285.15, 299.15)
+        return u_lo, u_hi, tz_y
+
+    # 2. Direct signed thermal actuators (covers testcase1, testcase3)
+    act_u = [k for k in tc.input_names if k.endswith("_u") and "oveAct" in k]
+    if act_u:
+        u_lo, u_hi = _pair_bounds(act_u, -5000.0, 5000.0)
+        return u_lo, u_hi, tz_y
+
+    # 3. AHU supply-air temperature & VAV reheat valves (covers multizone_office_complex_air,
+    #    multizone_office_simple_air, singlezone_commercial_hydronic)
+    sup_air = [
+        k
+        for k in tc.input_names
+        if k.endswith("_u")
+        and ("tsupairset" in k.lower() or "tsupset" in k.lower() or "tsupsetair" in k.lower())
+    ]
+    reheat = [k for k in tc.input_names if k.endswith("_u") and "yreahea" in k.lower()]
+    if sup_air or reheat:
+        u_lo, u_hi = _pair_bounds(sup_air, 288.15, 305.15)
+        r_lo, r_hi = _pair_bounds(reheat, 0.0, 1.0)
+        u_lo.update(r_lo)
+        u_hi.update(r_hi)
+        return u_lo, u_hi, tz_y
+
+    # 4. Hydronic AHU + emitter heating supply temperatures (covers multizone_office_simple_hydronic)
+    hyd_sup = [
+        k
+        for k in tc.input_names
+        if k.endswith("_u")
+        and ("tsupahu" in k.lower() or "tsupemihea" in k.lower() or "tprohea" in k.lower())
+        and "coo" not in k.lower()
+    ]
+    assert hyd_sup, f"Unmapped FMU thermal inputs: {[k for k in tc.input_names if k.endswith('_u')][:15]}"
+    u_lo, u_hi = _pair_bounds(hyd_sup, 293.15, 318.15)
+    return u_lo, u_hi, tz_y
+
+
 @pytest.mark.slow
-@story("Raising heating setpoint warms >= lowering heating setpoint across all 15 FMUs")
+@story("Raising thermal override warms >= lowering override across ALL 12 compiled BOPTEST FMUs (0 skips)")
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_all_fmus_supervisory_heating_cooling_directionality(fmu_path: Path) -> None:
-    """On every testcase exposing zone temperature setpoints, raising TSetHea warms >= lowering it."""
+    """On EVERY compiled BOPTEST FMU (zero skips), raising thermal command warms >= lowering it."""
     tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
     try:
-        hea_u = [k for k in tc.input_names if k.endswith("_u") and "TSet" in k and "Hea" in k]
-        tz_y = [k for k in tc.output_names if "TRoo" in k or "TZon" in k]
-        if not hea_u or not tz_y:
-            pytest.skip(f"{fmu_path.parents[1].name} has no zone heating setpoint override")
+        u_low, u_hi, tz_y = _select_monotonic_thermal_overrides(tc)
 
-        tc.initialize(start_time=30 * 86400 + 6 * 3600, warmup_period=86400)
+        st0, msg0, _ = tc.initialize(start_time=30 * 86400 + 6 * 3600, warmup_period=86400)
+        assert st0 == 200, f"{fmu_path.parents[1].name} init #1 failed: {msg0}"
         tc.set_step(900)
-        # Run 4 steps low heating setpoint
-        u_low = {}
-        for k in hea_u:
-            u_low[k] = 285.15
-            u_low[k[:-2] + "_activate"] = 1
+        y_lo: dict[str, float] = {}
         for _ in range(4):
             st, msg, y_lo = tc.advance(u_low)
             assert st == 200, msg
         tz_lo = sum(float(y_lo[k]) for k in tz_y) / len(tz_y)
 
-        # Re-initialize identically and run 4 steps high heating setpoint
-        tc.initialize(start_time=30 * 86400 + 6 * 3600, warmup_period=86400)
+        # Re-initialize identically and run 4 steps high thermal command
+        st1, msg1, _ = tc.initialize(start_time=30 * 86400 + 6 * 3600, warmup_period=86400)
+        assert st1 == 200, f"{fmu_path.parents[1].name} init #2 failed: {msg1}"
         tc.set_step(900)
-        u_hi = {}
-        for k in hea_u:
-            hi = min(299.15, float(tc.inputs_metadata[k]["Maximum"]))
-            u_hi[k] = hi
-            u_hi[k[:-2] + "_activate"] = 1
+        y_hi: dict[str, float] = {}
         for _ in range(4):
             st, msg, y_hi = tc.advance(u_hi)
             assert st == 200, msg
         tz_hi = sum(float(y_hi[k]) for k in tz_y) / len(tz_y)
 
         assert tz_hi >= tz_lo - 1e-3, (
-            f"{fmu_path.parents[1].name}: higher heating setpoint yielded colder room "
+            f"{fmu_path.parents[1].name}: higher thermal command yielded colder zone mean "
             f"({tz_hi - 273.15:.2f} C < {tz_lo - 273.15:.2f} C)"
         )
     finally:

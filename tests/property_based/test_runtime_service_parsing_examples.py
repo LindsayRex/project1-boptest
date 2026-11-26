@@ -19,6 +19,7 @@ import types
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -49,7 +50,7 @@ def test_worker_runtime_process_job_k8s_and_interrupt(monkeypatch) -> None:
     class _FakeApiException(Exception):
         pass
 
-    k8s_mod = types.ModuleType("kubernetes")
+    k8s_mod: Any = types.ModuleType("kubernetes")
     k8s_client = MagicMock()
     k8s_client.exceptions.ApiException = _FakeApiException
     k8s_api = MagicMock()
@@ -59,7 +60,7 @@ def test_worker_runtime_process_job_k8s_and_interrupt(monkeypatch) -> None:
     k8s_mod.client = k8s_client
     k8s_mod.config = k8s_config
 
-    redis_mod = types.ModuleType("redis")
+    redis_mod: Any = types.ModuleType("redis")
     fake_redis = MagicMock()
     fake_redis.blpop.side_effect = [
         (b"jobs", json.dumps({"jobtype": "demo.job", "params": {"x": 1}}).encode()),
@@ -96,7 +97,7 @@ def test_boptest_submit_attempt_and_exists(tmp_path: Path, monkeypatch) -> None:
     fmu.parent.mkdir(parents=True)
     fmu.write_bytes(b"PK\x03\x04dummyfmu")
 
-    stub_rt = types.ModuleType("requests_toolbelt")
+    stub_rt: Any = types.ModuleType("requests_toolbelt")
 
     class _FakeEncoder:
         content_type = "multipart/form-data; boundary=test"
@@ -178,6 +179,10 @@ def test_data_manager_zip_save_load_roundtrip_and_metadata(tmp_path: Path) -> No
         fmupath = str(fmu_path)
         start_time = 0.0
         step = 3600.0
+        data: Any = None
+        kpi_json: Any = None
+        days_json: Any = None
+        config_json: Any = None
 
     case = _LoadCase()
     loader = Data_Manager(testcase=case)
@@ -199,7 +204,7 @@ def test_data_manager_zip_save_load_roundtrip_and_metadata(tmp_path: Path) -> No
 @severity(Severity.NORMAL)
 def test_parsing_simulate_and_parser_runtime(tmp_path: Path, monkeypatch) -> None:
     """Execute simulate(), overwrite_set/act, get_parameter_dymola, get_signal_types_dymola, write_wrapper."""
-    pyfmi_stub = types.ModuleType("pyfmi")
+    pyfmi_stub: Any = types.ModuleType("pyfmi")
     fake_fmu = MagicMock()
     fake_fmu.get_model_variables.side_effect = lambda causality: (
         {"oveSet_u": None, "oveSet_activate": None, "oveAct_u": None, "oveAct_activate": None}
@@ -242,10 +247,13 @@ def test_parsing_simulate_and_parser_runtime(tmp_path: Path, monkeypatch) -> Non
         </fmiModelDescription>
         """
     )
-    stypes = parser_mod.get_signal_types_dymola(xml.find("TypeDefinitions").findall("SimpleType"))
+    td_node = xml.find("TypeDefinitions")
+    mv_node = xml.find("ModelVariables")
+    assert td_node is not None and mv_node is not None
+    stypes = parser_mod.get_signal_types_dymola(td_node.findall("SimpleType"))
     assert stypes == {"1": "AirZoneTemperature", "2": "ElectricPower"}
     desc = parser_mod.get_parameter_dymola(
-        xml.find("ModelVariables").findall("ScalarVariable"),
+        mv_node.findall("ScalarVariable"),
         "con.oveTSet",
         "description",
         "String",
@@ -253,7 +261,7 @@ def test_parsing_simulate_and_parser_runtime(tmp_path: Path, monkeypatch) -> Non
     assert desc == "Zone setpoint"
 
     # Exercise write_wrapper up to modelica file generation with mocked pymodelica
-    pymod_stub = types.ModuleType("pymodelica")
+    pymod_stub: Any = types.ModuleType("pymodelica")
     pymod_stub.compile_fmu = MagicMock(return_value=str(tmp_path / "wrapped.fmu"))
     monkeypatch.setitem(sys.modules, "pymodelica", pymod_stub)
     monkeypatch.chdir(tmp_path)
@@ -330,12 +338,12 @@ def test_examples_controller_custom_kpi_and_interface_runtime(tmp_path: Path, mo
     from examples.python import interface as iface
 
     class _FakeResp(requests.Response):
-        def __init__(self, status_code: int, payload: dict) -> None:
+        def __init__(self, status_code: int, payload: dict[str, Any]) -> None:
             super().__init__()
             self.status_code = status_code
             self._payload = payload
 
-        def json(self):
+        def json(self, **_kwargs: Any) -> dict[str, Any]:
             return self._payload
 
     step_i = {"n": 0}

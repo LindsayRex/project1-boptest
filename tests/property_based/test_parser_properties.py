@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import sys
 import types
+from typing import Any
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -26,7 +27,7 @@ pytestmark = [
 def _load_parser_module():
     saved = sys.modules.get("pyfmi")
     if saved is None:
-        stub = types.ModuleType("pyfmi")
+        stub: Any = types.ModuleType("pyfmi")
         stub.load_fmu = MagicMock()
         sys.modules["pyfmi"] = stub
     try:

@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -42,7 +43,7 @@ KNOWN_MULTI_OVERRIDE_CASCADES: dict[str, set[str]] = {
 }
 
 
-def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, object]], list[str]]:
+def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, Any]], list[str]]:
     """Return (pre_overwrite_bypasses, dead_overwrites) found in wrapped.fmu modelDescription.xml."""
     with zipfile.ZipFile(fmu_path) as zf:
         root = ET.fromstring(zf.read("modelDescription.xml"))
@@ -60,7 +61,7 @@ def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, object]], lis
     )
     all_ove_set = set(ove_prefixes)
 
-    bypasses: list[dict[str, object]] = []
+    bypasses: list[dict[str, Any]] = []
     dead: list[str] = []
 
     for pfx in ove_prefixes:

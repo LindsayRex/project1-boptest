@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import math
+from typing import Any
 
 import numpy as np
 import pytest
@@ -63,6 +65,32 @@ class _FakeTestCase:
         self.data_manager = _FakeDataManager(
             data_fn or (lambda _v, idx: np.full_like(idx, 1.0, dtype=np.float64))
         )
+        # Dynamic attributes populated by KPI_Calculator methods (typed for ty)
+        self.ener_tot: Any = None
+        self.ener_dict: Any = {}
+        self.ener_dict_by_source: Any = {}
+        self.cost_tot: Any = None
+        self.cost_dict: Any = {}
+        self.cost_dict_by_source: Any = {}
+        self.emis_tot: Any = None
+        self.emis_dict: Any = {}
+        self.emis_dict_by_source: Any = {}
+        self.pele_tot: Any = None
+        self.pele_dict: Any = None
+        self.pgas_tot: Any = None
+        self.pgas_dict: Any = None
+        self.pdih_tot: Any = None
+        self.pdih_dict: Any = None
+        self.tdis_tot: Any = None
+        self.tdis_dict: Any = {}
+        self.idis_tot: Any = None
+        self.idis_dict: Any = {}
+        self.atvl_tot: Any = None
+        self.atvl_dict: Any = {}
+        self.atvl_dict_by_source: Any = {}
+        self.time_rat: Any = None
+        self.ldfs: Any = None
+        self.ppks: Any = None
 
     def _get_area(self) -> float:
         return self.area
@@ -296,7 +324,7 @@ def test_peak_attribution_populates_all_sources_and_signals(
     cal = KPI_Calculator(tc)
     # Register both sources cleanly via standard ElectricPower suffix if supported
     cal.sources_pele = ["ElectricPower", "ElectricPowerSub"]
-    cal.pele_dict = {"fan_y": 0.0, "coo_y": 0.0, "pump_y": 0.0}
+    cal.pele_dict = OrderedDict({"fan_y": 0.0, "coo_y": 0.0, "pump_y": 0.0})
     peak = cal.get_peak_electricity()
     assert math.isclose(
         sum(tc.pele_dict.values()), peak, rel_tol=1e-9, abs_tol=1e-9
@@ -421,3 +449,98 @@ def test_load_factors_zero_power_does_not_return_none_silently() -> None:
     assert ldfs is not None
     assert "fan_y" in ldfs
     assert ldfs["fan_y"] == 0.0
+
+
+@pytest.mark.differential
+@story("All energy carriers (Electric, Gas, DistrictHeating, FreshWater), tariffs, load factors, and time ratio match oracles")
+@severity(Severity.CRITICAL)
+@given(
+    p_ele=st.floats(min_value=100.0, max_value=3000.0, allow_nan=False, allow_infinity=False),
+    p_gas=st.floats(min_value=200.0, max_value=5000.0, allow_nan=False, allow_infinity=False),
+    p_dih=st.floats(min_value=150.0, max_value=4000.0, allow_nan=False, allow_infinity=False),
+    area=st.floats(min_value=25.0, max_value=250.0, allow_nan=False, allow_infinity=False),
+    tariff=st.sampled_from(["Constant", "Dynamic", "HighlyDynamic"]),
+)
+def test_multicarrier_peaks_cost_tariffs_load_factors_and_time_ratio(
+    p_ele: float, p_gas: float, p_dih: float, area: float, tariff: str
+) -> None:
+    """Verify ElectricPower, GasPower, DistrictHeatingPower, FreshWater, load factors, and time_rat."""
+    declare_regimes("Constant", "Dynamic", "HighlyDynamic")
+    mark_regime(tariff)
+    t = np.array([0.0, 900.0, 1800.0, 2700.0], dtype=np.float64)
+    ele_arr = np.array([p_ele, p_ele, 0.5 * p_ele, 0.5 * p_ele], dtype=np.float64)
+    gas_arr = np.array([0.25 * p_gas, 0.25 * p_gas, p_gas, p_gas], dtype=np.float64)
+    dih_arr = np.array([p_dih, p_dih, p_dih, p_dih], dtype=np.float64)
+    wat_arr = np.array([0.001, 0.001, 0.001, 0.001], dtype=np.float64)
+
+    rates = {
+        "PriceElectricPowerConstant": 0.20,
+        "PriceElectricPowerDynamic": 0.30,
+        "PriceElectricPowerHighlyDynamic": 0.45,
+        "PriceGasPower": 0.08,
+        "PriceDistrictHeatingPower": 0.12,
+        "PriceFreshWaterFlowRate": 0.05,
+        "EmissionsElectricPower": 0.40,
+        "EmissionsGasPower": 0.20,
+        "EmissionsDistrictHeatingPower": 0.15,
+    }
+
+    kpi_json = {
+        "ElectricPower": ["ele_y"],
+        "GasPower": ["gas_y"],
+        "DistrictHeatingPower": ["dih_y"],
+        "FreshWaterFlowRate": ["wat_y"],
+    }
+    tc = _FakeTestCase(
+        area=area,
+        kpi_json=kpi_json,
+        y_store={
+            "time": t.tolist(),
+            "ele_y": ele_arr.tolist(),
+            "gas_y": gas_arr.tolist(),
+            "dih_y": dih_arr.tolist(),
+            "wat_y": wat_arr.tolist(),
+        },
+        data_fn=lambda v, idx: np.full_like(idx, rates[v], dtype=np.float64),
+    )
+    cal = KPI_Calculator(tc)
+
+    # Peak demand across all three carriers
+    ref_pele, ref_pele_d = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"ele_y": ele_arr}, area, 900.0)
+    ref_pgas, ref_pgas_d = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"gas_y": gas_arr}, area, 900.0)
+    ref_pdih, ref_pdih_d = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"dih_y": dih_arr}, area, 900.0)
+
+    assert math.isclose(cal.get_peak_electricity(), ref_pele, rel_tol=1e-6, abs_tol=1e-9)
+    assert math.isclose(tc.pele_dict["ele_y"], ref_pele_d["ele_y"], rel_tol=1e-6, abs_tol=1e-9)
+    assert math.isclose(cal.get_peak_gas(), ref_pgas, rel_tol=1e-6, abs_tol=1e-9)
+    assert math.isclose(tc.pgas_dict["gas_y"], ref_pgas_d["gas_y"], rel_tol=1e-6, abs_tol=1e-9)
+    assert math.isclose(cal.get_peak_district_heating(), ref_pdih, rel_tol=1e-6, abs_tol=1e-9)
+    assert math.isclose(tc.pdih_dict["dih_y"], ref_pdih_d["dih_y"], rel_tol=1e-6, abs_tol=1e-9)
+
+    # Energy, Cost (under selected tariff), Emissions, Load Factors, Computational Time Ratio
+    ener = cal.get_energy()
+    assert ener > 0.0 and math.isfinite(ener)
+    cost = cal.get_cost(scenario=tariff)
+    assert cost > 0.0 and math.isfinite(cost)
+    emis = cal.get_emissions()
+    assert emis > 0.0 and math.isfinite(emis)
+
+    ldfs = cal.get_load_factors()
+    assert ldfs is not None and "ele_y" in ldfs
+    assert 0.0 < ldfs["ele_y"] <= 1.0 + 1e-9
+    ppks = cal.get_power_peaks()
+    assert ppks is not None and math.isclose(ppks["ele_y"], p_ele, rel_tol=1e-9)
+
+    time_rat = cal.get_computational_time_ratio()
+    assert math.isclose(time_rat, 0.015, rel_tol=1e-12)
+
+    # Empty-carrier testcase must return None cleanly for absent carriers
+    tc_empty = _FakeTestCase(
+        area=area,
+        kpi_json={"AirZoneTemperature[1]": ["tz_y"]},
+        y_store={"time": t.tolist(), "tz_y": [295.0] * 4},
+    )
+    cal_empty = KPI_Calculator(tc_empty)
+    assert cal_empty.get_peak_electricity() is None and tc_empty.pele_dict is None
+    assert cal_empty.get_peak_gas() is None and tc_empty.pgas_dict is None
+    assert cal_empty.get_peak_district_heating() is None and tc_empty.pdih_dict is None

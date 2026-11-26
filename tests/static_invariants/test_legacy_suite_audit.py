@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,7 +24,7 @@ pytestmark = [
 ]
 
 
-def audit_legacy_testing_suite() -> dict[str, object]:
+def audit_legacy_testing_suite() -> dict[str, Any]:
     """Compute AST statistics over legacy testing/test_*.py files."""
     files = sorted(LEGACY_TESTING_DIR.glob("test_*.py"))
     per_file: list[dict[str, object]] = []

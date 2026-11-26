@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 import sys
 import types
+from typing import Any
 from typing import ClassVar
 from unittest.mock import MagicMock
 
@@ -75,8 +76,8 @@ def _load_bacnet_proxy_module():
     """Import bacnet.BopTestProxy with minimal in-memory bacpypes/rdflib stubs."""
     stub_tree: dict[str, types.ModuleType] = {}
 
-    def _mod(name: str) -> types.ModuleType:
-        m = types.ModuleType(name)
+    def _mod(name: str) -> Any:
+        m: Any = types.ModuleType(name)
         stub_tree[name] = m
         return m
 
@@ -114,11 +115,13 @@ def _load_bacnet_proxy_module():
 
     class _FakeGraph:
         rows: ClassVar[list[tuple[str, str, str, str, str | None]]] = []
+        parsed_files: ClassVar[list[str]] = []
 
-        def parse(self, _cfg):
+        def parse(self, cfg: str):
+            _FakeGraph.parsed_files.append(cfg)
             return self
 
-        def query(self, _q):
+        def query(self, _q: str):
             return list(_FakeGraph.rows)
 
     rdflib_mod.Graph = _FakeGraph
@@ -156,6 +159,7 @@ class BacnetProxyStateMachine(ObservableStateMachine):
         self.mod.boptest_inputs = {"payload": {"oveTSet_u": {"Unit": "K"}}}
         self.mod.nextState = {"payload": {"tz_y": 294.15, "oveTSet_u": 295.15, "p_y": 100.0}}
 
+        self.graph_cls.parsed_files.clear()
         self.graph_cls.rows = [
             ("p1", "tz_y", "analog-input,1", "0", "K"),
             ("p2", "p_y", "analog-input,2", "0", "W"),
@@ -163,6 +167,7 @@ class BacnetProxyStateMachine(ObservableStateMachine):
             ("p4", "advance", "analog-output,4", "0", None),
             # Deliberate substring of 'advance' to catch `name in 'advance'` regression:
             ("p5", "van", "analog-input,5", "0", "ppm"),
+            ("p6", "time", "analog-value,6", "0", None),
         ]
         self.app_objs: list[object] = []
 
@@ -171,6 +176,10 @@ class BacnetProxyStateMachine(ObservableStateMachine):
                 self.app_objs.append(o)
 
         self.mod.create_objects(_FakeApp(), "fake.ttl", oncommand=True)
+        assert self.graph_cls.parsed_files == ["fake.ttl"]
+        assert self.mod.objects["tz_y"].presentValue == 294.15
+        assert self.mod.objects["van"].presentValue == 0.0
+        assert "time" in self.mod.objects and "time" not in self.mod.inputs
         self.updater = self.mod.BOPTESTUpdater(interval=1000, oncommand=True)
         self.advance_posts: list[dict[str, float]] = []
         self.step_count = 0
