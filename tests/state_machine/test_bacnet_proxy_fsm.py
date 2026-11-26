@@ -93,10 +93,10 @@ def _load_bacnet_proxy_module():
     obj_mod.DateTimeValueObject = _FakeBacnetObject
     obj_mod.AnalogInputObject = _FakeAnalogInput
     obj_mod.register_object_type = lambda **_kw: (lambda cls: cls)
-    _mod("bacpypes.app").BIPSimpleApplication = object
+    _mod("bacpypes.app").BIPSimpleApplication = type("_BIPApp", (), {})
     svc = _mod("bacpypes.service")
-    _mod("bacpypes.service.device").DeviceCommunicationControlServices = object
-    _mod("bacpypes.service.object").ReadWritePropertyMultipleServices = object
+    _mod("bacpypes.service.device").DeviceCommunicationControlServices = type("_DevComm", (), {})
+    _mod("bacpypes.service.object").ReadWritePropertyMultipleServices = type("_ReadWrite", (), {})
     loc = _mod("bacpypes.local")
     _mod("bacpypes.local.device").LocalDeviceObject = object
     loc_obj = _mod("bacpypes.local.object")
