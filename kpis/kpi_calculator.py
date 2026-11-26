@@ -352,11 +352,15 @@ class KPI_Calculator(object):
             if 'Power' in source:
                 for signal in self.case.kpi_json[source]:
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_ener))
-                    self.ener_dict[signal] += \
-                        np.trapezoid(pow_data,
-                              self._get_data_from_last_index('time',self.i_last_ener))*2.77778e-7 # Convert to kWh
-                    self.ener_dict_by_source[source+'_'+signal] += \
-                        self.ener_dict[signal]
+                    delta_ener = (
+                        np.trapezoid(
+                            pow_data,
+                            self._get_data_from_last_index('time', self.i_last_ener),
+                        )
+                        / 3600000.0
+                    )  # Convert W*s to kWh
+                    self.ener_dict[signal] += delta_ener
+                    self.ener_dict_by_source[source+'_'+signal] += delta_ener
                     self.ener_tot = self.ener_tot + self.ener_dict[signal]/self.case._get_area() # Normalize total by floor area
 
         # Assign to case
@@ -399,15 +403,16 @@ class KPI_Calculator(object):
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pele))
                     df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
                     df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.TimedeltaIndex(df_pow_data_all.index, unit='s')
+            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
             df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15T').mean()/self.case._get_area()/1000.
+            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
             i = df_pow_data_all['total_demand'].idxmax()
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pele_tot = peak
-            # Find contributions to peak by each signal
-            for signal in self.case.kpi_json[source]:
-                self.pele_dict[signal] = df_pow_data_all.loc[i,signal]
+            # Find contributions to peak by each signal across all sources
+            for source in self.sources_pele:
+                for signal in self.case.kpi_json[source]:
+                    self.pele_dict[signal] = df_pow_data_all.loc[i,signal]
         # Assign to case
         self.case.pele_tot = self.pele_tot
         self.case.pele_dict = self.pele_dict
@@ -446,15 +451,16 @@ class KPI_Calculator(object):
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pgas))
                     df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
                     df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.TimedeltaIndex(df_pow_data_all.index, unit='s')
+            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
             df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15T').mean()/self.case._get_area()/1000.
+            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
             i = df_pow_data_all['total_demand'].idxmax()
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pgas_tot = peak
-            # Find contributions to peak by each signal
-            for signal in self.case.kpi_json[source]:
-                self.pgas_dict[signal] = df_pow_data_all.loc[i,signal]
+            # Find contributions to peak by each signal across all sources
+            for source in self.sources_pgas:
+                for signal in self.case.kpi_json[source]:
+                    self.pgas_dict[signal] = df_pow_data_all.loc[i,signal]
         # Assign to case
         self.case.pgas_tot = self.pgas_tot
         self.case.pgas_dict = self.pgas_dict
@@ -493,15 +499,16 @@ class KPI_Calculator(object):
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pdih))
                     df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
                     df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.TimedeltaIndex(df_pow_data_all.index, unit='s')
+            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
             df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15T').mean()/self.case._get_area()/1000.
+            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
             i = df_pow_data_all['total_demand'].idxmax()
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pdih_tot = peak
-            # Find contributions to peak by each signal
-            for signal in self.case.kpi_json[source]:
-                self.pdih_dict[signal] = df_pow_data_all.loc[i,signal]
+            # Find contributions to peak by each signal across all sources
+            for source in self.sources_pdih:
+                for signal in self.case.kpi_json[source]:
+                    self.pdih_dict[signal] = df_pow_data_all.loc[i,signal]
         # Assign to case
         self.case.pdih_tot = self.pdih_tot
         self.case.pdih_dict = self.pdih_dict
@@ -541,14 +548,14 @@ class KPI_Calculator(object):
                 np.array(self.case.data_manager.get_data(index=index,
                         variables=['Price'+source+scenario])\
                          ['Price'+source+scenario])
-                factor = 2.77778e-7 # Convert to kWh
+                factor = 1.0 / 3600000.0 # Convert W*s to kWh
             elif 'Power' in source:
                 # Data for the operational cost from other power sources
                 source_price_data = \
                 np.array(self.case.data_manager.get_data(index=index,
                         variables=['Price'+source])\
                          ['Price'+source])
-                factor = 2.77778e-7 # Convert to kWh
+                factor = 1.0 / 3600000.0 # Convert W*s to kWh
             elif 'FreshWater' in source:
                 # Data for the operational cost from other sources
                 source_price_data = \
@@ -560,11 +567,15 @@ class KPI_Calculator(object):
             # Calculate costs
             for signal in self.case.kpi_json[source]:
                 pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_cost))
-                self.cost_dict[signal] += \
-                    np.trapezoid(np.multiply(source_price_data,pow_data),
-                          self._get_data_from_last_index('time',self.i_last_cost))*factor
-                self.cost_dict_by_source[source+'_'+signal] += \
-                    self.cost_dict[signal]
+                delta_cost = (
+                    np.trapezoid(
+                        np.multiply(source_price_data, pow_data),
+                        self._get_data_from_last_index('time', self.i_last_cost),
+                    )
+                    * factor
+                )
+                self.cost_dict[signal] += delta_cost
+                self.cost_dict_by_source[source+'_'+signal] += delta_cost
                 self.cost_tot = self.cost_tot + self.cost_dict[signal]/self.case._get_area() # Normalize total by floor area
 
         # Assign to case
@@ -604,11 +615,15 @@ class KPI_Calculator(object):
                          ['Emissions'+source])
                 for signal in self.case.kpi_json[source]:
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_emis))
-                    self.emis_dict[signal] += \
-                        np.trapezoid(np.multiply(source_emissions_data,pow_data),
-                              self._get_data_from_last_index('time',self.i_last_emis))*2.77778e-7 # Convert to kWh
-                    self.emis_dict_by_source[source+'_'+signal] += \
-                        self.emis_dict[signal]
+                    delta_emis = (
+                        np.trapezoid(
+                            np.multiply(source_emissions_data, pow_data),
+                            self._get_data_from_last_index('time', self.i_last_emis),
+                        )
+                        / 3600000.0
+                    )  # Convert W*s to kWh
+                    self.emis_dict[signal] += delta_emis
+                    self.emis_dict_by_source[source+'_'+signal] += delta_emis
                     self.emis_tot = self.emis_tot + self.emis_dict[signal]/self.case._get_area() # Normalize total by floor area
 
         # Update last integration index
@@ -674,7 +689,7 @@ class KPI_Calculator(object):
                 # Calculate displacement and update dictionaries
                 displacement = self._displacement(index_data, atvl_data, index_data[0], index_data[-1])
                 self.atvl_dict[signal] += displacement
-                self.atvl_dict_by_source[source + '_' + signal] += self.atvl_dict[signal]
+                self.atvl_dict_by_source[source + '_' + signal] += displacement
                 self.atvl_tot = self.atvl_tot + self.atvl_dict[signal]/len(self.atvl_dict) #Divide by the number of the actuators
 
         # Assign to case
@@ -713,9 +728,10 @@ class KPI_Calculator(object):
         """
 
         bounds = (x >= a) & (x <= b)
-        grad = np.gradient(y[bounds], x[bounds])
-        integrand = np.abs(grad)
-        value = np.trapezoid(integrand, x[bounds])
+        y_bounded = np.asarray(y[bounds], dtype=float)
+        if y_bounded.size < 2:
+            return 0.0
+        value = np.sum(np.abs(np.diff(y_bounded)))
 
         return float(value)
 
@@ -773,14 +789,13 @@ class KPI_Calculator(object):
         ldfs = OrderedDict()
 
         for signal in self.case.kpi_json['ElectricPower']:
-            pow_data = np.array(self.case.y_store[signal])
-            avg_pow = pow_data.mean()
-            max_pow = pow_data.max()
-            try:
-                ldfs[signal]=avg_pow/max_pow
-            except ZeroDivisionError as err:
-                print("Error: {0}".format(err))
-                return
+            pow_data = np.array(self.case.y_store[signal], dtype=float)
+            avg_pow = float(pow_data.mean())
+            max_pow = float(pow_data.max())
+            if max_pow == 0.0:
+                ldfs[signal] = 0.0
+            else:
+                ldfs[signal] = avg_pow / max_pow
 
         self.case.ldfs = ldfs
 
