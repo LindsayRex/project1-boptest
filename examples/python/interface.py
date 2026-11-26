@@ -13,7 +13,6 @@ import requests
 import sys
 import time
 import numpy as np
-import requests
 from examples.python.custom_kpi.custom_kpi_calculator import CustomKPI
 from examples.python.controllers.controller import Controller
 import json
@@ -155,7 +154,7 @@ def control_test(testcase_name, control_module='', start_time=0, warmup_period=0
         if scenario is not None:
             # Initialize test with a scenario and get response for time_period field
             res = check_response(requests.put('{0}/scenario/{1}'.format(url,testid), json=scenario))['time_period']
-            if res == None:
+            if res is None:
                 # If no time_period was specified (only electricity_price), initialize test with a specified start time and warmup period
                 res = check_response(requests.put('{0}/initialize/{1}'.format(url,testid), json={'start_time': start_time, 'warmup_period': warmup_period}))
                 # Set final time and total time steps according to specified length (seconds)
@@ -237,7 +236,7 @@ def control_test(testcase_name, control_module='', start_time=0, warmup_period=0
             elif key == 'idis_tot':
                 unit = 'ppmh/zone'
             elif key == 'cost_tot':
-                unit = 'Euro or \$/m$^2$'
+                unit = r'Euro or \$/m$^2$'
             elif key == 'emis_tot':
                 unit = 'KgCO2/m$^2$'
             elif key == 'time_rat':

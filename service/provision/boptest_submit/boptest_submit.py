@@ -12,8 +12,8 @@ from collections import OrderedDict
 class BoptestSubmit:
     # The url argument is the address of the Boptest server
 
-    def __init__(self, url=os.environ.get('BOPTEST_SERVER', 'http://localhost')):
-        self.server = url
+    def __init__(self, url=None):
+        self.server = os.environ.get('BOPTEST_SERVER', 'http://localhost') if url is None else url
 
     # Glob for fmu files under rootpath, and submit as a testcase
     def submit_all(self, rootpath, auth_token, shared):
@@ -59,11 +59,12 @@ class BoptestSubmit:
             json = response.json()
             postURL = json['url']
             formData = OrderedDict(json['fields'])
-            formData['file'] = ('filename', open(path, 'rb'))
+            with open(path, 'rb') as f:
+                formData['file'] = ('filename', f)
 
-            # Use the form data from the server to actually upload the file
-            encoder = MultipartEncoder(fields=formData)
-            response = requests.post(postURL, data=encoder, headers={'Content-Type': encoder.content_type})
+                # Use the form data from the server to actually upload the file
+                encoder = MultipartEncoder(fields=formData)
+                response = requests.post(postURL, data=encoder, headers={'Content-Type': encoder.content_type})
             if response.status_code != 204:
                 return False
 

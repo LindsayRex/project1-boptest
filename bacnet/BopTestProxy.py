@@ -13,7 +13,6 @@ MIT License.  See license.md in the root of this repositoriy for details.
 
 """
 
-import os
 import requests
 import time
 import json
@@ -25,9 +24,7 @@ from bacpypes.consolelogging import ConfigArgumentParser
 from bacpypes.core import run
 from bacpypes.task import RecurringTask
 
-from bacpypes.basetypes import DateTime
 from bacpypes.primitivedata import Real
-from bacpypes.object import AnalogValueObject, DateTimeValueObject
 
 from bacpypes.app import BIPSimpleApplication
 from bacpypes.service.device import DeviceCommunicationControlServices
@@ -117,7 +114,7 @@ def create_objects(app, configfile, oncommand):
         name = str(rdfBacnetName)
         units = None
         if rdfBacnetUnit:
-            units = unitMapping[str(rdfBacnetUnit)]
+            units = unitMapping.get(str(rdfBacnetUnit))
 
         initialValue = None
         if name in nextState['payload']:
@@ -146,7 +143,7 @@ def create_objects(app, configfile, oncommand):
             # TODO: Check to make sure there actually is an activation signal!
             activation_signal[name] = activation_name
             inputs[name] = obj
-        elif name in 'advance':
+        elif name == 'advance':
             inputs[name] = obj
 
 @bacpypes_debugging
