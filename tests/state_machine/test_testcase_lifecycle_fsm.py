@@ -127,8 +127,11 @@ def _make_stub_testcase():
     }
     tc.kpi_json = {"AirZoneTemperature[1]": ["tz_y"], "ElectricPower": ["pe_y"]}
     tc.days_json = {"peak_heat_day": 20}
+    tc.forecast_names = ["TDryBul", "HGloHor"]
     tc.data_manager = _StubFmuDataManager()
-    tc.data_manager.get_data_metadata = lambda: {}
+    tc.data_manager.get_data_metadata = lambda: {"TDryBul": {"Unit": "K", "Description": "T"}}
+    tc.forecaster = MagicMock()
+    tc.forecaster.get_forecast.return_value = {"time": [0.0, 3600.0], "TDryBul": [285.0, 286.0]}
     tc.y = {"time": array.array("d", []), "tz_y": array.array("d", []), "pe_y": array.array("d", [])}
     tc.y_store = {k: array.array("d", []) for k in tc.y}
     tc.u = {
@@ -229,6 +232,54 @@ class LifecycleStateMachine(ObservableStateMachine):
         status, _msg, _pl = self.tc.initialize(start, warmup)
         assert status == 200
         assert self.tc.start_time == start
+
+    @rule(
+        price=st.sampled_from(["constant", "dynamic", "highly_dynamic", "invalid_tariff"]),
+        seed=st.sampled_from([None, 0, 42, -1, True]),
+    )
+    def set_scenario_and_seed(self, price: str, seed) -> None:
+        status, _msg, pl = self.tc.set_scenario(
+            {
+                "electricity_price": price,
+                "time_period": None,
+                "temperature_uncertainty": None,
+                "solar_uncertainty": None,
+                "seed": seed,
+            }
+        )
+        if price == "invalid_tariff" or isinstance(seed, bool) or (isinstance(seed, int) and seed < 0):
+            assert status == 400
+        else:
+            assert status == 200
+            assert self.tc.scenario["electricity_price"] == price
+            assert self.tc.scenario["seed"] == seed
+            assert pl["seed"] == seed
+
+    @rule(
+        horizon=st.sampled_from([3600.0, -10.0, float("nan")]),
+        interval=st.sampled_from([900.0, 0.0, float("nan")]),
+    )
+    def query_forecast_validation(self, horizon: float, interval: float) -> None:
+        status, _msg, _pl = self.tc.get_forecast(["TDryBul"], horizon=horizon, interval=interval)
+        if not math.isfinite(horizon) or horizon < 0 or not math.isfinite(interval) or interval <= 0:
+            assert status == 400
+        else:
+            assert status == 200
+
+    @rule()
+    def query_metadata_and_non_mutating_scenario_copy(self) -> None:
+        assert self.tc.get_name()[0] == 200
+        assert self.tc.get_version()[0] == 200
+        assert self.tc.get_inputs()[0] == 200
+        assert self.tc.get_measurements()[0] == 200
+        assert self.tc.get_step()[0] == 200
+        assert self.tc.get_forecast_points()[0] == 200
+        orig_scen = dict(self.tc.scenario)
+        converted = self.tc.none_to_string(self.tc.get_scenario()[2])
+        # none_to_string must NEVER mutate self.tc.scenario in place!
+        assert self.tc.scenario == orig_scen
+        assert "none" not in [v for v in self.tc.scenario.values() if v is None]
+        assert isinstance(self.tc.keys_to_camel_case(converted), dict)
 
     @invariant()
     def clock_and_stores_stay_consistent(self) -> None:
