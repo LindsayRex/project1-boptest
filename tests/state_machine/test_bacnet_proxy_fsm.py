@@ -101,7 +101,7 @@ def _load_bacnet_proxy_module():
     _mod("bacpypes.local.device").LocalDeviceObject = object
     loc_obj = _mod("bacpypes.local.object")
     loc_obj.AnalogValueCmdObject = _FakeAnalogValueCmd
-    loc_obj.Commandable = lambda _t: object
+    loc_obj.Commandable = lambda _t: type("_CommandableMixin", (), {})
     loc_obj.AnalogOutputCmdObject = _FakeAnalogOutput
 
     # Attach submodules to parent packages cleanly

@@ -285,7 +285,7 @@ def test_examples_controller_custom_kpi_and_interface_runtime(tmp_path: Path, mo
     """Exercise Controller, CustomKPI/MovingAverage/Deviation, and interface.control_test."""
     ctrl = Controller("examples.python.controllers.pid", use_forecast=False)
     u0 = ctrl.initialize()
-    assert u0["oveAct_activate"] == 0
+    assert u0["oveAct_activate"] == 1 and u0["oveAct_u"] == 0
     u1 = ctrl.compute_control({"TRooAir_y": 290.15})
     assert u1["oveAct_activate"] == 1 and u1["oveAct_u"] > 0.0
 
