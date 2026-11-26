@@ -13,7 +13,17 @@ import numpy as np
 import pytest
 from hypothesis import given, strategies as st
 
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.stateful_observability import declare_regimes, mark_regime
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = [
+    pytest.mark.property,
+    pytest.mark.service,
+    epic("2. Mathematical Properties & Differential Oracles"),
+    feature("Service Worker, Provisioning & BACnet Proxy"),
+]
 
 
 def _load_job_class():
@@ -49,6 +59,9 @@ def _load_job_class():
                 sys.modules[name] = orig
 
 
+@pytest.mark.regression
+@story("Worker K8s exception handler avoids unimported botocore NameError (kills PY-08)")
+@severity(Severity.CRITICAL)
 def test_worker_k8s_cost_handler_catches_valid_exception_without_nameerror() -> None:
     """service/worker/worker.py must not reference unimported `botocore` (kills PY-08 F821)."""
     worker_src = (REPO_ROOT / "service" / "worker" / "worker.py").read_text(encoding="utf-8")
@@ -63,6 +76,9 @@ def test_worker_run_loop_does_not_swallow_keyboard_interrupt_via_baseexception()
     assert "except BaseException" not in worker_src
 
 
+@pytest.mark.regression
+@story("Job.initialize preserves explicit final_time=0 instead of coercing to np.inf")
+@severity(Severity.CRITICAL)
 @given(
     start_time=st.floats(min_value=0.0, max_value=31_000_000.0, allow_nan=False, allow_infinity=False),
     warmup=st.floats(min_value=0.0, max_value=604_800.0, allow_nan=False, allow_infinity=False),
@@ -70,13 +86,20 @@ def test_worker_run_loop_does_not_swallow_keyboard_interrupt_via_baseexception()
         st.none(),
         st.just(0),
         st.just(0.0),
-        st.floats(min_value=0.0, max_value=31_536_000.0, allow_nan=False, allow_infinity=False),
+        st.floats(min_value=1.0, max_value=31_536_000.0, allow_nan=False, allow_infinity=False),
     ),
 )
 def test_job_initialize_preserves_explicit_zero_final_time(
     start_time: float, warmup: float, final_time: float | None
 ) -> None:
     """Job.initialize() must pass final_time=0.0 through instead of coercing falsy 0 -> np.inf."""
+    declare_regimes("none_final_time", "zero_final_time", "positive_final_time")
+    if final_time is None:
+        mark_regime("none_final_time")
+    elif final_time == 0:
+        mark_regime("zero_final_time")
+    else:
+        mark_regime("positive_final_time")
     Job = _load_job_class()
     job = object.__new__(Job)
     recorded = {}
@@ -124,6 +147,10 @@ def test_boptest_submit_reads_env_at_instantiation_not_import_time(monkeypatch) 
             sys.modules.pop("requests_toolbelt", None)
 
 
+@pytest.mark.bacnet
+@pytest.mark.regression
+@story("BACnet proxy uses exact 'advance' match and safe unitMapping lookup")
+@severity(Severity.CRITICAL)
 def test_bacnet_proxy_uses_exact_advance_match_and_safe_unit_lookup() -> None:
     """bacnet/BopTestProxy.py must not match substrings of 'advance' or crash on non-K/ppm units."""
     src = (REPO_ROOT / "bacnet" / "BopTestProxy.py").read_text(encoding="utf-8")

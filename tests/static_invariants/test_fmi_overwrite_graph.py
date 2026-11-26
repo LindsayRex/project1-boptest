@@ -16,8 +16,30 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.allure_helpers import Severity, attach_json, epic, feature, severity, story
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
+
+pytestmark = [
+    pytest.mark.static_invariant,
+    epic("1. Static FMU & Suite Invariants"),
+    feature("FMI Overwrite Signal Graph"),
+]
+
+# Audited multi-override cascade couplings where a pre-overwrite baseline signal
+# feeds the default `.u` input of a *separate* independently-overridable Overwrite
+# block (unlike bestest_air's P0 errCoo.u2, which has NO sibling override block and
+# silently breaks mode switching for oveTSetCoo itself):
+#
+# - multizone_office_simple_air: Economizer.mo:129 feeds `conEco.invSig.u` -> `oveAhu.yRet.u`
+#   (controllers may override `hvac_oveAhu_yOA_u` and `hvac_oveAhu_yRet_u` independently).
+# - multizone_residential_hydronic: TestCase.mo:1963 feeds `heaCha.TRoo_in` -> `oveTSetSup.u`
+#   (supply water temperature reset curve has its own independent override `oveTSetSup_u`).
+KNOWN_MULTI_OVERRIDE_CASCADES: dict[str, set[str]] = {
+    "multizone_office_simple_air": {"mod.hvac.conEco.invSig.u"},
+    "multizone_residential_hydronic": {"mod.heaCha.TRoo_in"},
+}
 
 
 def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, object]], list[str]]:
@@ -116,6 +138,8 @@ def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, object]], lis
     return bypasses, dead
 
 
+@story("Zero unconnected Overwrite blocks across all 15 FMUs")
+@severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_no_dead_overwrite_blocks(fmu_path: Path) -> None:
     """Every SignalExchange.Overwrite block output (.y) must drive at least one model variable."""
@@ -123,16 +147,32 @@ def test_no_dead_overwrite_blocks(fmu_path: Path) -> None:
     assert dead == [], f"{fmu_path.parents[1].name} has unconnected Overwrite blocks: {dead}"
 
 
+@story("Zero un-overridable pre-overwrite control bypasses (catches BOP-FMU-01)")
+@severity(Severity.BLOCKER)
+@pytest.mark.regression
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_no_pre_overwrite_control_bypasses(fmu_path: Path) -> None:
-    """No downstream control switch/block may tap pre-overwrite B.u instead of post-overwrite B.y.
+    """No un-overridable internal control switch may tap pre-overwrite B.u instead of B.y.
 
-    Known upstream hazards documented in the audit dossier are strictly asserted — in particular,
-    bestest_air's Thermostat_T.mo:109 (mod.con.errCoo.u2 sharing vr_u with mod.con.TSetCoo.y[1])
-    MUST fail on unpatched master and MUST pass once fixed.
+    Audited multi-override cascades (where the upstream signal feeds only the default
+    input of a separate independent Overwrite block) are explicitly tracked in
+    KNOWN_MULTI_OVERRIDE_CASCADES; any un-overridable bypass — specifically bestest_air's
+    Thermostat_T.mo:109 (mod.con.errCoo.u2) — fails loudly until fixed.
     """
+    tc_name = fmu_path.parents[1].name
+    allowed_cascades = KNOWN_MULTI_OVERRIDE_CASCADES.get(tc_name, set())
     bypasses, _ = inspect_fmu_overwrites(fmu_path)
-    assert bypasses == [], (
-        f"{fmu_path.parents[1].name} has pre-overwrite signal bypass(es) in compiled FMU: "
-        f"{bypasses}"
+    unoverridable = []
+    documented_cascades = []
+    for item in bypasses:
+        unexpected = [inp for inp in item["bypassed_inputs"] if inp not in allowed_cascades]
+        if unexpected:
+            unoverridable.append({**item, "bypassed_inputs": unexpected})
+        else:
+            documented_cascades.append(item)
+    if documented_cascades:
+        attach_json(documented_cascades, f"{tc_name}_documented_multi_override_cascades")
+    assert unoverridable == [], (
+        f"{tc_name} has un-overridable pre-overwrite control bypass(es) in compiled FMU: "
+        f"{unoverridable}"
     )

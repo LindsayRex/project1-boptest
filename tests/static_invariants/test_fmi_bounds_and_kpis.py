@@ -10,10 +10,20 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
 
+pytestmark = [
+    pytest.mark.static_invariant,
+    epic("1. Static FMU & Suite Invariants"),
+    feature("FMI Metadata, Input Bounds & KPI Schema"),
+]
 
+
+@story("All _u inputs declare finite min < max and paired _activate / _y signals")
+@severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_fmu_inputs_have_valid_bounds_and_activate_pairs(fmu_path: Path) -> None:
     """Every _u input must have finite min < max, a paired _activate input, and a _y readback."""
@@ -49,6 +59,8 @@ def test_fmu_inputs_have_valid_bounds_and_activate_pairs(fmu_path: Path) -> None
         assert sv_by_name[readback_name].attrib.get("causality") == "output"
 
 
+@story("Embedded resources/kpis.json and config.json resolve to valid FMU outputs")
+@severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_fmu_kpis_json_and_config_resources_valid(fmu_path: Path) -> None:
     """Every FMU must embed valid kpis.json, config.json, and days.json with wired KPI signals."""

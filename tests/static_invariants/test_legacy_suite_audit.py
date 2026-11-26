@@ -9,8 +9,18 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+from tests.support.allure_helpers import Severity, attach_json, epic, feature, severity, story
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LEGACY_TESTING_DIR = REPO_ROOT / "testing"
+
+pytestmark = [
+    pytest.mark.static_invariant,
+    epic("1. Static FMU & Suite Invariants"),
+    feature("Legacy testing/ Structural Audit"),
+]
 
 
 def audit_legacy_testing_suite() -> dict[str, object]:
@@ -60,9 +70,12 @@ def audit_legacy_testing_suite() -> dict[str, object]:
     }
 
 
+@story("Legacy testing/ remains untouched and its override-activation blind spots are documented")
+@severity(Severity.NORMAL)
 def test_legacy_testing_dir_intact_and_auditable() -> None:
     """Confirm legacy testing/ remains untouched and record its structural blind spots."""
     report = audit_legacy_testing_suite()
+    attach_json(report, "legacy_testing_ast_audit")
     assert report["n_files"] >= 15
     assert report["total_tests"] >= 80
     # Verify specifically that legacy test_bestest_air.py never activates an override:

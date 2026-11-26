@@ -8,9 +8,19 @@ import types
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
 from hypothesis import given, strategies as st
 
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = [
+    pytest.mark.property,
+    pytest.mark.parsing,
+    epic("2. Mathematical Properties & Differential Oracles"),
+    feature("Modelica Signal-Exchange Parser"),
+]
 
 
 def _load_parser_module():
@@ -50,6 +60,9 @@ def test_make_var_name_produces_valid_modelica_identifier(parts: list[str], styl
     assert got.endswith(expected_suffix)
 
 
+@pytest.mark.regression
+@story("parsing/simulate.py compares string literals with == never is (kills PY-09)")
+@severity(Severity.NORMAL)
 def test_simulate_py_uses_equality_not_identity_for_string_literals() -> None:
     """parsing/simulate.py must compare strings with `==`, never `is` (kills PY-09 F632)."""
     sim_path = REPO_ROOT / "parsing" / "simulate.py"

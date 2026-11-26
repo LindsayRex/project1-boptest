@@ -18,6 +18,15 @@ from tests.ref.kpi_oracles import (
     weighted_energy_ref,
 )
 from tests.ref.tolerances import EXACT_ATOL, EXACT_RTOL
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.stateful_observability import declare_regimes, mark_regime
+
+pytestmark = [
+    pytest.mark.property,
+    pytest.mark.kpis,
+    epic("2. Mathematical Properties & Differential Oracles"),
+    feature("KPI Calculator"),
+]
 
 
 class _FakeDataManager:
@@ -97,6 +106,10 @@ def monotonic_time_and_series(draw, min_len: int = 4, max_len: int = 24):
     return t, p1, p2
 
 
+@pytest.mark.differential
+@pytest.mark.regression
+@story("Incremental vs one-shot energy, cost & emissions match exact SI oracles (kills PY-01, PY-10)")
+@severity(Severity.BLOCKER)
 @given(
     data=monotonic_time_and_series(),
     area=st.floats(min_value=10.0, max_value=5000.0, allow_nan=False, allow_infinity=False),
@@ -197,6 +210,10 @@ def test_kpi_energy_cost_emissions_exact_si_and_incremental_equals_oneshot(
     )
 
 
+@pytest.mark.differential
+@pytest.mark.regression
+@story("15-min peak demand is invariant to CVODE adaptive timestamp clustering (kills PY-02)")
+@severity(Severity.CRITICAL)
 @given(
     low_w=st.floats(min_value=10.0, max_value=200.0, allow_nan=False, allow_infinity=False),
     spike_w=st.floats(min_value=2000.0, max_value=8000.0, allow_nan=False, allow_infinity=False),
@@ -228,6 +245,9 @@ def test_peak_demand_invariant_to_nonuniform_cvode_timestamp_clustering(
     assert math.isclose(tc.pele_dict["p_ele_y"], ref_dict["p_ele_y"], rel_tol=1e-6, abs_tol=1e-9)
 
 
+@pytest.mark.regression
+@story("Peak attribution populates every ElectricPower source (kills PY-03)")
+@severity(Severity.CRITICAL)
 @given(
     p1=st.floats(min_value=100.0, max_value=2000.0, allow_nan=False, allow_infinity=False),
     p2=st.floats(min_value=100.0, max_value=2000.0, allow_nan=False, allow_infinity=False),
@@ -259,6 +279,10 @@ def test_peak_attribution_populates_all_sources_and_signals(
     ), f"Peak dict {tc.pele_dict} missed signals compared to total peak {peak}"
 
 
+@pytest.mark.differential
+@pytest.mark.regression
+@story("Actuator travel equals exact total variation and stays finite on duplicate CVODE timestamps (kills PY-04)")
+@severity(Severity.CRITICAL)
 @given(
     vals=st.lists(
         st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False),
@@ -301,6 +325,9 @@ def test_actuator_travel_exact_tv_and_safe_on_duplicate_cvode_timestamps(
     )
 
 
+@pytest.mark.differential
+@story("Multi-zone thermal & IAQ discomfort match exact trapezoidal Golden Rulers")
+@severity(Severity.CRITICAL)
 @given(
     data=monotonic_time_and_series(),
     lo_k=st.floats(min_value=290.0, max_value=294.0, allow_nan=False, allow_infinity=False),
@@ -313,6 +340,15 @@ def test_thermal_and_iaq_discomfort_match_golden_ruler(data, lo_k: float, band_k
     tz1 = 285.0 + (raw1 / 5000.0) * 20.0
     tz2 = 285.0 + (raw2 / 5000.0) * 20.0
     co2 = 400.0 + (raw1 / 5000.0) * 1600.0
+    declare_regimes("below_lower", "in_comfort_band", "above_upper", "co2_exceeded")
+    if np.any(tz1 < lo_k) or np.any(tz2 < lo_k):
+        mark_regime("below_lower")
+    if np.any((tz1 >= lo_k) & (tz1 <= hi_k)):
+        mark_regime("in_comfort_band")
+    if np.any(tz1 > hi_k) or np.any(tz2 > hi_k):
+        mark_regime("above_upper")
+    if np.any(co2 > 1000.0):
+        mark_regime("co2_exceeded")
 
     def _data_fn(var: str, idx: np.ndarray) -> np.ndarray:
         if var.startswith("LowerSetp"):
@@ -346,6 +382,9 @@ def test_thermal_and_iaq_discomfort_match_golden_ruler(data, lo_k: float, band_k
     assert math.isclose(cal.get_iaq_discomfort(), ref_idis, rel_tol=EXACT_RTOL, abs_tol=EXACT_ATOL)
 
 
+@pytest.mark.regression
+@story("Zero-power load factor returns finite 0.0 instead of NaN/None")
+@severity(Severity.NORMAL)
 def test_load_factors_zero_power_does_not_return_none_silently() -> None:
     """All-zero power trajectory must yield finite 0.0 load factor rather than NaN/None."""
     tc = _FakeTestCase(

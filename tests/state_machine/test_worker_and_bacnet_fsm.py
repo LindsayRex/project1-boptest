@@ -8,8 +8,19 @@ from datetime import datetime
 from unittest.mock import MagicMock
 
 import numpy as np
+import pytest
 from hypothesis import strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, rule
+from hypothesis.stateful import rule
+
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.stateful_observability import ObservableStateMachine
+
+pytestmark = [
+    pytest.mark.stateful,
+    pytest.mark.service,
+    epic("3. Stateful Lifecycle & Sequence Invariants"),
+    feature("Worker Job RPC Dispatch & S3 Offload FSM"),
+]
 
 
 def _load_job_class():
@@ -36,7 +47,9 @@ def _load_job_class():
                 sys.modules[name] = orig
 
 
-class WorkerJobDispatchStateMachine(RuleBasedStateMachine):
+@story("Worker Job dispatch preserves inline vs S3 offload integrity and partial scenario defaults")
+@severity(Severity.CRITICAL)
+class WorkerJobDispatchStateMachine(ObservableStateMachine):
     """Fuzzes arbitrary sequences of worker Job RPCs including inline vs S3 offload boundary."""
 
     def __init__(self) -> None:

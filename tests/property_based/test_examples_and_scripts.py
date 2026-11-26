@@ -6,11 +6,20 @@ import ast
 import math
 from pathlib import Path
 
+import pytest
 from hypothesis import given, strategies as st
 
 from examples.python.controllers import baseline, pid, pidTwoZones, sup
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = [
+    pytest.mark.property,
+    pytest.mark.examples,
+    epic("2. Mathematical Properties & Differential Oracles"),
+    feature("Example Controllers & Repository Python AST Integrity"),
+]
 
 
 @given(

@@ -12,9 +12,18 @@ from hypothesis import given, strategies as st
 
 from forecast.error_emulator import mean_filter, predict_solar_error_AR1, predict_temperature_error_AR1
 from forecast.forecaster import Forecaster
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.stateful_observability import declare_regimes, mark_regime
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UNCERTAINTY_JSON = REPO_ROOT / "forecast" / "forecast_uncertainty_params.json"
+
+pytestmark = [
+    pytest.mark.property,
+    pytest.mark.forecast,
+    epic("2. Mathematical Properties & Differential Oracles"),
+    feature("Forecaster & AR(1) Error Emulator"),
+]
 
 
 class _FakeForecastDataManager:
@@ -44,6 +53,9 @@ class _FakeForecastCase:
         self.data_manager = _FakeForecastDataManager(self)
 
 
+@pytest.mark.regression
+@story("Uncertain forecasts are reproducible without mutating global np.random RNG (kills PY-06)")
+@severity(Severity.CRITICAL)
 @given(
     seed=st.integers(min_value=0, max_value=10_000),
     level=st.sampled_from(["low", "medium", "high"]),
@@ -53,6 +65,8 @@ def test_forecaster_does_not_pollute_global_numpy_rng_and_is_reproducible(
     seed: int, level: str, horizon_h: int
 ) -> None:
     """Seeded uncertain forecast MUST be deterministic without mutating global np.random state (PY-06)."""
+    declare_regimes("low", "medium", "high")
+    mark_regime(level)
     np.random.seed(99991)
     expected_next = np.random.random()
     np.random.seed(99991)
@@ -84,6 +98,9 @@ def test_forecaster_does_not_pollute_global_numpy_rng_and_is_reproducible(
     assert all(math.isfinite(v) and v >= 0.0 for v in res1["HGloHor"])
 
 
+@pytest.mark.regression
+@story("First uncertain forecast call sets update_error=True without elif clobber (kills PY-05)")
+@severity(Severity.CRITICAL)
 def test_forecaster_first_call_sets_update_error_cleanly_even_with_preexisting_state() -> None:
     """First call in a fresh Forecaster must set update_error=True rather than clobbering it (PY-05)."""
     tc = _FakeForecastCase(start_time=0.0)

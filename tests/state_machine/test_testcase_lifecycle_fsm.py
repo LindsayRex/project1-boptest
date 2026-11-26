@@ -9,10 +9,21 @@ import types
 from unittest.mock import MagicMock
 
 import numpy as np
+import pytest
 from hypothesis import strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
+from hypothesis.stateful import invariant, rule
 
 from kpis.kpi_calculator import KPI_Calculator
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.stateful_observability import ObservableStateMachine
+
+pytestmark = [
+    pytest.mark.stateful,
+    pytest.mark.testcase,
+    pytest.mark.regression,
+    epic("3. Stateful Lifecycle & Sequence Invariants"),
+    feature("TestCase REST API Lifecycle FSM"),
+]
 
 
 def _load_testcase_class():
@@ -146,7 +157,9 @@ def _make_stub_testcase():
     return tc
 
 
-class LifecycleStateMachine(RuleBasedStateMachine):
+@story("Arbitrary TestCase initialize/step/advance/results/kpi/scenario sequences preserve safety & never HTTP-500")
+@severity(Severity.BLOCKER)
+class LifecycleStateMachine(ObservableStateMachine):
     """Fuzzes arbitrary sequences of TestCase API operations including adversarial NaN/Inf/bounds."""
 
     def __init__(self) -> None:

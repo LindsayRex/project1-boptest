@@ -10,15 +10,23 @@ from pathlib import Path
 
 import pytest
 
-pyfmi = pytest.importorskip("pyfmi")
-
-from testcase import TestCase
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
 
+pytestmark = [
+    pytest.mark.fmu_behavioral,
+    pytest.mark.pyfmi,
+    epic("4. Live FMU Closed-Loop Physics"),
+    feature("Energy Non-Negativity & Input Bounds Safety"),
+]
+
 
 def _open_isolated_testcase(fmu_path: Path):
+    pytest.importorskip("pyfmi")
+    from testcase import TestCase
+
     tmp = Path(tempfile.mkdtemp(prefix=f"boptest_bnd_{fmu_path.parents[1].name}_"))
     shutil.copy2(REPO_ROOT / "version.txt", tmp / "version.txt")
     local_fmu = tmp / "wrapped.fmu"
@@ -39,8 +47,9 @@ def _open_isolated_testcase(fmu_path: Path):
         raise
 
 
-@pytest.mark.fmu
 @pytest.mark.slow
+@story("All KPI power outputs stay non-negative & finite under midpoint active overrides across 15 FMUs")
+@severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_fmu_power_nonnegative_and_kpis_finite_under_midpoint_override(fmu_path: Path) -> None:
     """Every KPI power signal must remain >= -1e-6 W and finite under midpoint active control."""

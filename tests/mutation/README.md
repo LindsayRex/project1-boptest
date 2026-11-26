@@ -1,23 +1,23 @@
-# `tests/mutation/` — Full-Repo Mutation Testing (`pytestmut`) & Survivor Audit
+# Layer 5: Mutation Testing (`tests/mutation/`) — Google's "Little Bit Often" Method
 
-## Purpose & Rationale
+## Plain-Language Rationale
+Code coverage proves only that a line *ran*; it does **not** prove any assertion would fail if that line were wrong (for example, changing `<` to `<=`, flipping a sign, or omitting a `delta`). Mutation testing is **"testing the tests"**: it injects small artificial faults into covered code and checks whether our mathematical properties and state-machine invariants actually **kill** (detect) each fault.
 
-Code coverage only measures which lines were *executed* — a test with zero meaningful assertions can hit 100% line coverage while missing every bug. **Mutation testing** plants controlled single-line defects (flipping `<` to `<=`, `+` to `-`, `1` to `0`, deleting branches) into BOPTEST's Python codebase and verifies that our test suite actually **fails** (kills the mutant).
+Following Google's empirical research (**Petrović & Ivanković, ICSE-SEIP 2018**; **Petrović, Ivanković, Fraser & Just, IEEE TSE / arXiv:2102.11378, 2021** — summarized in [`../docs/references/google_mutation_testing_summary.md`](../docs/references/google_mutation_testing_summary.md)):
 
-We run this suite in two comparative modes to quantify test effectiveness objectively:
-1. **Baseline (Legacy `testing/` alone):** Measures how many planted defects in `kpis/`, `forecast/`, `data/`, `parsing/`, `testcase.py`, `service/`, and `bacnet/` slip past BOPTEST's legacy snapshot tests.
-2. **After (New `tests/` pyramid):** Runs the exact same mutant pool against `tests/static_invariants/`, `tests/property_based/`, and `tests/state_machine/` — proving the kill-rate jump and documenting every remaining survivor in [`SURVIVOR_TRIAGE.md`](SURVIVOR_TRIAGE.md).
+- **Daily workflow ("little bit often"):** commit a small slice, then run diff-local mutation against `HEAD~1` (1 mutant per changed covered line, capped at 7/file, suppressing arid logging/message lines).
+- **Never chase 100% mutation score:** disposition every survivor concisely in [`SURVIVOR_TRIAGE.md`](SURVIVOR_TRIAGE.md) — real assertion gap → add a killing property/contract test; equivalent or arid mutant → note in one line and move on.
+- **One-time full-repo baseline audit:** run `--full-audit` once (on cloud workers) to benchmark legacy `testing/` against our new `tests/` pyramid across BOPTEST's non-test Python surface.
 
 ## How to Run
 
-On a multi-core CPU host (e.g., 32–64 vCPU RunPod worker):
-
 ```bash
-python tests/mutation/run_mutation_suite.py --workers 16 --output mutation_report.json
-```
+# 1. Fast daily diff-local check ("little bit often", Google cap=7/file):
+python tests/mutation/run_mutation_suite.py --diff-base HEAD~1
 
-Targeted single-module run (fast local feedback wiggle):
-
-```bash
-python tests/mutation/run_mutation_suite.py --paths kpis/kpi_calculator.py --tests tests/property_based/test_kpi_properties.py tests/state_machine/test_kpi_incremental_fsm.py --workers 4
+# 2. Targeted module audit against the verification pyramid:
+python tests/mutation/run_mutation_suite.py --full-audit \
+  --paths kpis/kpi_calculator.py forecast/forecaster.py \
+  --tests tests/property_based tests/state_machine \
+  --workers 8
 ```

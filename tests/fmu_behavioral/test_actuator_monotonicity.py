@@ -13,16 +13,24 @@ from pathlib import Path
 
 import pytest
 
-pyfmi = pytest.importorskip("pyfmi")
-
-from testcase import TestCase
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
 
+pytestmark = [
+    pytest.mark.fmu_behavioral,
+    pytest.mark.pyfmi,
+    epic("4. Live FMU Closed-Loop Physics"),
+    feature("Actuator Sign & Directional Monotonicity"),
+]
+
 
 def _open_isolated_testcase(fmu_path: Path):
     """Instantiate TestCase in a clean temp directory (parallel xdist / RunPod safe)."""
+    pytest.importorskip("pyfmi")
+    from testcase import TestCase
+
     tmp = Path(tempfile.mkdtemp(prefix=f"boptest_beh_{fmu_path.parents[1].name}_"))
     shutil.copy2(REPO_ROOT / "version.txt", tmp / "version.txt")
     local_fmu = tmp / "wrapped.fmu"
@@ -43,7 +51,9 @@ def _open_isolated_testcase(fmu_path: Path):
         raise
 
 
-@pytest.mark.fmu
+@pytest.mark.regression
+@story("bestest_air pre-cooling override engages cooling coil rather than heating (BOP-FMU-01)")
+@severity(Severity.BLOCKER)
 def test_bestest_air_precooling_before_occupancy_engages_cooling_not_heating() -> None:
     """Lowering con_oveTSetCoo_u before 08:00 on a warm morning MUST engage cooling, not heating.
 
@@ -101,7 +111,9 @@ def test_bestest_air_precooling_before_occupancy_engages_cooling_not_heating() -
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-@pytest.mark.fmu
+@pytest.mark.regression
+@story("bestest_air cooling override below 21 C never triggers gas heating (BOP-FMU-01)")
+@severity(Severity.BLOCKER)
 def test_bestest_air_precooling_below_21c_never_triggers_gas_boiler() -> None:
     """Requesting cooling to 18 C when TZon ~ 20 C at 06:00 MUST cool and NEVER fire gas heating."""
     fmu = REPO_ROOT / "testcases" / "bestest_air" / "models" / "wrapped.fmu"
@@ -132,8 +144,9 @@ def test_bestest_air_precooling_below_21c_never_triggers_gas_boiler() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-@pytest.mark.fmu
 @pytest.mark.slow
+@story("Raising heating setpoint warms >= lowering heating setpoint across all 15 FMUs")
+@severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_all_fmus_supervisory_heating_cooling_directionality(fmu_path: Path) -> None:
     """On every testcase exposing zone temperature setpoints, raising TSetHea warms >= lowering it."""

@@ -10,16 +10,25 @@ from pathlib import Path
 
 import pytest
 
-pyfmi = pytest.importorskip("pyfmi")
-
-from testcase import TestCase
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = [
+    pytest.mark.fmu_behavioral,
+    pytest.mark.pyfmi,
+    epic("4. Live FMU Closed-Loop Physics"),
+    feature("Control-Step Size Invariance"),
+]
 
-@pytest.mark.fmu
+
+@story("Baseline (activate=0) energy & discomfort match across 300s / 900s / 3600s control steps")
+@severity(Severity.CRITICAL)
 def test_bestest_air_baseline_kpis_invariant_to_step_size() -> None:
     """Baseline (activate=0) energy and discomfort over 12 h must match across 300/900/3600 s."""
+    pytest.importorskip("pyfmi")
+    from testcase import TestCase
+
     fmu = REPO_ROOT / "testcases" / "bestest_air" / "models" / "wrapped.fmu"
     results = {}
     for step_s in (300, 900, 3600):

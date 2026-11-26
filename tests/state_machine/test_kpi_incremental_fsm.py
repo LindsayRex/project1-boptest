@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pytest
 from hypothesis import strategies as st
-from hypothesis.stateful import Bundle, RuleBasedStateMachine, invariant, rule
+from hypothesis.stateful import invariant, rule
 
 from kpis.kpi_calculator import KPI_Calculator
 from tests.ref.kpi_oracles import (
@@ -18,6 +19,16 @@ from tests.ref.kpi_oracles import (
     weighted_energy_ref,
 )
 from tests.ref.tolerances import EXACT_ATOL, EXACT_RTOL
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.stateful_observability import ObservableStateMachine
+
+pytestmark = [
+    pytest.mark.stateful,
+    pytest.mark.differential,
+    pytest.mark.kpis,
+    epic("3. Stateful Lifecycle & Sequence Invariants"),
+    feature("KPI_Calculator Incremental Equivalence FSM"),
+]
 
 
 class _FsmDataManager:
@@ -73,7 +84,9 @@ class _FsmCase:
         return self.elapsed_control_time_ratio
 
 
-class KpiIncrementalStateMachine(RuleBasedStateMachine):
+@story("Interleaved KPI queries, duplicate CVODE timestamps & resets always match Golden Rulers")
+@severity(Severity.BLOCKER)
+class KpiIncrementalStateMachine(ObservableStateMachine):
     """Drives interleaved simulation appends, duplicate CVODE timestamps, KPI queries, and resets."""
 
     def __init__(self) -> None:

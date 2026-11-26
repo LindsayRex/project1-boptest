@@ -16,15 +16,23 @@ from pathlib import Path
 
 import pytest
 
-pyfmi = pytest.importorskip("pyfmi")
-
-from testcase import TestCase
+from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
 
+pytestmark = [
+    pytest.mark.fmu_behavioral,
+    pytest.mark.pyfmi,
+    epic("4. Live FMU Closed-Loop Physics"),
+    feature("Baseline Replay Determinism & Equivalence"),
+]
+
 
 def _open_isolated_testcase(fmu_path: Path):
+    pytest.importorskip("pyfmi")
+    from testcase import TestCase
+
     tmp = Path(tempfile.mkdtemp(prefix=f"boptest_rep_{fmu_path.parents[1].name}_"))
     shutil.copy2(REPO_ROOT / "version.txt", tmp / "version.txt")
     local_fmu = tmp / "wrapped.fmu"
@@ -45,8 +53,9 @@ def _open_isolated_testcase(fmu_path: Path):
         raise
 
 
-@pytest.mark.fmu
 @pytest.mark.slow
+@story("Cold re-initialization with activate=0 reproduces identical finite KPIs across all 15 FMUs")
+@severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Path) -> None:
     """Cold re-initialization with activate=0 must reproduce identical KPIs bit-for-bit."""
