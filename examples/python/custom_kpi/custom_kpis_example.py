@@ -15,7 +15,7 @@ class MovingAverage(object):
         # initialize the data arrays
         data_buff = [] if data_buff is None else data_buff
         data_buff.append(sum(data))
-        if len(data_buff) >= self.data_point_num:
+        if len(data_buff) > self.data_point_num:
             data_buff.pop(0)
         return data_buff
 

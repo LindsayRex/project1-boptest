@@ -136,15 +136,17 @@ def find_days(heat, cool, data='simulate', plot=False, cooling_negative=False,
         df_raw = pd.read_csv(data, index_col='Time')
 
     else:
-        raise Exception('The data argument should be either the <simulate>'/
-                        'string keyword or a path to a .csv file containing'/
-                        'the yearly model simulation data. ')
+        raise ValueError(
+            'The data argument should be either the <simulate> '
+            'string keyword or a path to a .csv file containing '
+            'the yearly model simulation data. '
+        )
 
     # Load data
-    df_raw.index = pd.TimedeltaIndex(df_raw.index.values, unit='s')
+    df_raw.index = pd.to_timedelta(df_raw.index.values, unit='s')
     if cooling_negative:
         df_raw[cool] = -df_raw[cool]
-    df = df_raw.resample('15T').mean()
+    df = df_raw.resample('15min').mean()
     df.dropna(axis=0, inplace=True)
     # Since assume two-week test period with one-week warmup,
     # edges of year are not available to choose from
@@ -193,9 +195,14 @@ def find_days(heat, cool, data='simulate', plot=False, cooling_negative=False,
     if (heat is not None) and (cool is not None):
         df_available_daily_sum = pd.DataFrame(index=df_available_daily.index, columns=df_available_daily.columns)
         # For every day, integrate heating and cooling load
-        for d in df_available_daily.index:
+        raw_secs = np.asarray(df_raw.index / pd.Timedelta(seconds=1), dtype=float)
+        raw_days = (raw_secs // 86400).astype(int)
+        raw_sec_of_day = raw_secs % 86400
+        daily_days = (np.asarray(df_available_daily.index / pd.Timedelta(seconds=1), dtype=float) // 86400).astype(int)
+        for d, d_day in zip(df_available_daily.index, daily_days, strict=True):
+            day_mask = raw_days == d_day
             for c in df_available_daily_sum.columns:
-                df_available_daily_sum.loc[d,c] = np.trapz(df_raw[c][df_raw.index.days==d.days], df_raw.index.seconds[df_raw.index.days==d.days])
+                df_available_daily_sum.loc[d,c] = np.trapezoid(df_raw[c][day_mask], raw_sec_of_day[day_mask])
         # Calculate mix day
         mix = df_available_daily_sum[heat]+df_available_daily_sum[cool]-abs(df_available_daily_sum[heat]-df_available_daily_sum[cool])
         mix_day = mix.astype(float).idxmax().days

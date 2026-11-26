@@ -7,6 +7,7 @@ information, and calculating and reporting results.
 """
 
 from pyfmi import load_fmu
+import math
 import numpy as np
 import copy
 import time
@@ -52,6 +53,12 @@ class TestCase(object):
         self.fmupath = fmupath
         if not os.path.exists(fmupath) or not os.path.isfile(fmupath):
             raise Exception("The test case FMU cannot be found. Check TESTCASE name entered correctly.")
+        # Pre-declare attributes populated by Data_Manager.load_data_and_jsons() and initialize()
+        self.config_json: dict = {}
+        self.days_json: dict = {}
+        self.kpi_json: dict = {}
+        self.data = pd.DataFrame()
+        self.start_time: float | None = None
         # Instantiate a data manager for this test case
         self.data_manager = Data_Manager(testcase=self)
         # Load data and the kpis_json for the test case
@@ -182,7 +189,7 @@ class TestCase(object):
                                     final_time=end_time,
                                     options=self.options,
                                     input=input_object)
-        except:
+        except Exception:
             return traceback.format_exc()
         # Set internal fmu initialization
         self.initialize_fmu = False
@@ -276,6 +283,14 @@ class TestCase(object):
             self.tac_time = time.time()
             self.elapsed_control_time_ratio = np.append(self.elapsed_control_time_ratio, (self.tac_time-self.tic_time)/self.step)
 
+        # Guard against advance() called before a successful initialize()
+        if not hasattr(self, 'start_time') or self.start_time is None:
+            payload = None
+            status = 400
+            message = "TestCase must be initialized before calling advance()."
+            logging.error(message)
+            return status, message, payload
+
         # Set final time
         self.final_time = self.start_time + self.step
         alert_message = ''
@@ -292,12 +307,19 @@ class TestCase(object):
                     message = "Unexpected input variable: {}.".format(key)
                     logging.error(message)
                     return status, message, payload
-                if (key != 'time' and (u[key] != None)):
+                if (key != 'time' and (u[key] is not None)):
                     if '_activate' in key:
                         try:
-                            if float(u[key]) == 1:
+                            val = float(u[key])
+                            if not math.isfinite(val):
+                                payload = None
+                                status = 400
+                                message = "Invalid value {} and/or type {} for input {}. Input must be a boolean, float, integer, string, or unicode able to be converted to a 1 or 0 (or 'T[t]rue' or 'F[f]alse').".format(u[key], type(u[key]), key)
+                                logging.error(message)
+                                return status, message, payload
+                            if val == 1:
                                 checked_value = 1
-                            elif  float(u[key]) == 0:
+                            elif val == 0:
                                 checked_value = 0
                             else:
                                 payload = None
@@ -305,7 +327,7 @@ class TestCase(object):
                                 message = "Invalid value {} and/or type {} for input {}. Input must be a boolean, float, integer, string, or unicode able to be converted to a 1 or 0 (or 'T[t]rue' or 'F[f]alse').".format(u[key], type(u[key]), key)
                                 logging.error(message)
                                 return status, message, payload
-                        except ValueError:
+                        except (ValueError, TypeError):
                             if (u[key] == 'True') or (u[key] == 'true'):
                                 checked_value = 1
                             elif  (u[key] == 'False') or (u[key] == 'false'):
@@ -319,10 +341,16 @@ class TestCase(object):
                     else:
                         try:
                             value = float(u[key])
-                        except:
+                        except (ValueError, TypeError):
                             payload = None
                             status = 400
                             message = "Invalid value {} for input {}. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(u[key], key, type(u[key]))
+                            logging.error(message)
+                            return status, message, payload
+                        if not math.isfinite(value):
+                            payload = None
+                            status = 400
+                            message = "Invalid non-finite value {} for input {}. Value must be a finite float.".format(u[key], key)
                             logging.error(message)
                             return status, message, payload
                         # Check min/max if not activation input
@@ -332,7 +360,7 @@ class TestCase(object):
                             alert_message = message + ';' + alert_message
                     u_list.append(key)
                     u_trajectory = np.vstack((u_trajectory, checked_value))
-            input_object = (u_list, np.transpose(u_trajectory))
+            input_object = (u_list, np.transpose(u_trajectory)) if u_list else None
         # Otherwise, input object is None
         else:
             input_object = None
@@ -424,7 +452,7 @@ class TestCase(object):
         # Check if the inputs are valid
         try:
             start_time = float(start_time)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter start_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(start_time, type(start_time))
@@ -432,22 +460,36 @@ class TestCase(object):
             return status, message, payload
         try:
             warmup_period = float(warmup_period)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter warmup_period. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(warmup_period, type(warmup_period))
             logging.error(message)
             return status, message, payload
-        if start_time < 0:
+        if not math.isfinite(start_time) or start_time < 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter start_time. Value must not be negative.".format(start_time)
+            message = "Invalid value {} for parameter start_time. Value must be finite and not negative.".format(start_time)
             logging.error(message)
             return status, message, payload
-        if warmup_period < 0:
+        if not math.isfinite(warmup_period) or warmup_period < 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter warmup_period. Value must not be negative.".format(warmup_period)
+            message = "Invalid value {} for parameter warmup_period. Value must be finite and not negative.".format(warmup_period)
+            logging.error(message)
+            return status, message, payload
+        try:
+            end_time = float(end_time)
+        except (ValueError, TypeError):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter end_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(end_time, type(end_time))
+            logging.error(message)
+            return status, message, payload
+        if math.isnan(end_time):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter end_time. Value must not be NaN.".format(end_time)
             logging.error(message)
             return status, message, payload
         # Record initial testing time
@@ -511,7 +553,7 @@ class TestCase(object):
         try:
             payload = self.step
             logging.info(message)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the simulation step: {}".format(traceback.format_exc())
             logging.error(message)
@@ -545,21 +587,21 @@ class TestCase(object):
         payload = None
         try:
             step = float(step)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter step. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(step, type(step))
             logging.error(message)
             return status, message, payload
-        if step < 0:
+        if not math.isfinite(step) or step <= 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter step. Value must not be negative.".format(step)
+            message = "Invalid value {} for parameter step. Value must be finite and positive.".format(step)
             logging.error(message)
             return status, message, payload
         try:
             self.step = step
-        except:
+        except Exception:
             payload = None
             status = 500
             message = "Failed to set the control step: {}".format(traceback.format_exc())
@@ -597,7 +639,7 @@ class TestCase(object):
         try:
             payload = self.inputs_metadata
             logging.info(message)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the input list: {}".format(traceback.format_exc())
             logging.error(message)
@@ -631,7 +673,7 @@ class TestCase(object):
         try:
             payload = self.outputs_metadata
             logging.info(message)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the measurement list: {}".format(traceback.format_exc())
             logging.error(message)
@@ -671,7 +713,7 @@ class TestCase(object):
         status = 200
         try:
             start_time = float(start_time)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter start_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(start_time, type(start_time))
@@ -679,10 +721,22 @@ class TestCase(object):
             return status, message, payload
         try:
             final_time = float(final_time)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter final_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(final_time, type(final_time))
+            logging.error(message)
+            return status, message, payload
+        if math.isnan(start_time):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter start_time. Value must not be NaN.".format(start_time)
+            logging.error(message)
+            return status, message, payload
+        if math.isnan(final_time):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter final_time. Value must not be NaN.".format(final_time)
             logging.error(message)
             return status, message, payload
         payload = {}
@@ -702,41 +756,17 @@ class TestCase(object):
                 payload['time'] = self.y_store['time']
             elif any(item in point_names for item in self.u_store.keys()):
                 payload['time'] = self.u_store['time']
-            # Get correct time
+            # Get correct time slice cleanly (handles out-of-range, inverted windows, and duplicate timestamps)
             if payload and 'time' in payload:
-                # Find min and max time
-                min_t = min(payload['time'])
-                max_t = max(payload['time'])
-                # If min time is before start time
-                if min_t < start_time:
-                    # Check if start time in time array
-                    if start_time in payload['time']:
-                        t1 = start_time
-                    # Otherwise, find first time in time array after start time
-                    else:
-                        np_t = np.array(payload['time'])
-                        t1 = np_t[np_t>=start_time][0]
-                # Otherwise, first time is min time
+                np_t = np.asarray(payload['time'])
+                if np_t.size == 0 or start_time > final_time:
+                    i1, i2 = 0, 0
                 else:
-                    t1 = min_t
-                # If max time is after final time
-                if max_t > final_time:
-                    # Check if final time in time array
-                    if final_time in payload['time']:
-                        t2 = final_time
-                    # Otherwise, find last time in time array before final time
-                    else:
-                        np_t = np.array(payload['time'])
-                        t2 = np_t[np_t<=final_time][-1]
-                # Otherwise, last time is max time
-                else:
-                    t2 = max_t
-                # Use found first and last time to find corresponding indecies
-                i1 = payload['time'].index(t1)
-                i2 = payload['time'].index(t2)+1
-                for key in (point_names +['time']):
+                    i1 = int(np.searchsorted(np_t, start_time, side='left'))
+                    i2 = int(np.searchsorted(np_t, final_time, side='right'))
+                for key in (*point_names, 'time'):
                     payload[key] = payload[key][i1:i2]
-        except:
+        except Exception:
             status = 500
             message = "Failed to query simulation results: {}".format(traceback.format_exc())
             logging.error(message)
@@ -778,15 +808,20 @@ class TestCase(object):
         message = "Queried KPIs successfully."
         try:
             # Set correct price scenario for cost
-            if self.scenario['electricity_price'] == 'constant':
-                price_scenario = 'Constant'
-            elif self.scenario['electricity_price'] == 'dynamic':
-                price_scenario = 'Dynamic'
-            elif self.scenario['electricity_price'] == 'highly_dynamic':
-                price_scenario = 'HighlyDynamic'
+            price_scenario_map = {
+                'constant': 'Constant',
+                'dynamic': 'Dynamic',
+                'highly_dynamic': 'HighlyDynamic',
+            }
+            electricity_price = self.scenario.get('electricity_price')
+            if electricity_price not in price_scenario_map:
+                raise ValueError(
+                    "Unsupported electricity_price scenario: {}.".format(electricity_price)
+                )
+            price_scenario = price_scenario_map[electricity_price]
             # Calculate the core kpis
             payload = self.cal.get_core_kpis(price_scenario=price_scenario)
-        except:
+        except Exception:
             payload = None
             status = 500
             message = "Failed to query KPIs: {}".format(traceback.format_exc())
@@ -821,7 +856,7 @@ class TestCase(object):
         message = "Queried the forecast points and their meta-data successfully."
         try:
             payload = self.forecasts_metadata
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the test case forecast points and their meta-data: {}".format(traceback.format_exc())
             payload = None
@@ -866,7 +901,7 @@ class TestCase(object):
         # Check inputs
         try:
             horizon = float(horizon)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter horizon. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(horizon, type(horizon))
@@ -874,22 +909,22 @@ class TestCase(object):
             return status, message, payload
         try:
             interval = float(interval)
-        except:
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter interval. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(interval, type(interval))
             logging.error(message)
             return status, message, payload
-        if horizon < 0:
+        if not math.isfinite(horizon) or horizon < 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter horizon. Value must not be negative.".format(horizon)
+            message = "Invalid value {} for parameter horizon. Value must be finite and not negative.".format(horizon)
             logging.error(message)
             return status, message, payload
-        if interval <= 0:
+        if not math.isfinite(interval) or interval <= 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter interval. Value must be positive.".format(interval)
+            message = "Invalid value {} for parameter interval. Value must be finite and positive.".format(interval)
             logging.error(message)
             return status, message, payload
         wrong_points = []
@@ -940,7 +975,7 @@ class TestCase(object):
                                                    wea_tem_dry_bul=scenario['temperature_uncertainty'],
                                                    wea_sol_glo_hor=scenario['solar_uncertainty'],
                                                    seed=applied_seed)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the test case forecast data: {}".format(traceback.format_exc())
             payload = None
@@ -1066,8 +1101,8 @@ class TestCase(object):
             else:
                 self.scenario['solar_uncertainty'] = None
             # Handle seed for uncertainty
-            if scenario['seed']:
-                if isinstance(scenario['seed'], int) and scenario['seed'] >= 0:
+            if scenario['seed'] is not None:
+                if isinstance(scenario['seed'], int) and not isinstance(scenario['seed'], bool) and scenario['seed'] >= 0:
                     self.scenario['seed'] = scenario['seed']
                     payload['seed'] = self.scenario['seed']
                 else:
@@ -1078,7 +1113,7 @@ class TestCase(object):
                     return status, message, payload
             else:
                 self.scenario['seed'] = None
-        except:
+        except Exception:
             status = 400
             message = "Invalid values for the scenario parameters: {}".format(traceback.format_exc())
             logging.error(message)
@@ -1094,7 +1129,7 @@ class TestCase(object):
                 payload['time_period'] = initialize_payload[2]
             # It's needed to reset KPI Calculator when scenario is changed
             self.cal.initialize()
-        except:
+        except Exception:
             status = 500
             message = "Failed to set the test case scenario: {}".format(traceback.format_exc())
             payload = None
@@ -1133,7 +1168,7 @@ class TestCase(object):
         message = "Queried current test case for scenario successfully."
         try:
             payload = self.scenario
-        except:
+        except Exception:
             status = 500
             message = "Failed to find a current test case scenario setting.  Check it was set properly: {}".format(traceback.format_exc())
             logging.error(message)
@@ -1358,7 +1393,7 @@ class TestCase(object):
                         unit = 'ppm'
                     else:
                         logging.error(e)
-                        raise Exception(e)
+                        raise Exception(e) from e
                 description = fmu.get_variable_description(var)
                 if inputs:
                     mini = fmu.get_variable_min(var)
@@ -1502,16 +1537,13 @@ class TestCase(object):
         return result
 
     def none_to_string(self, a_dict):
-        for key, value in a_dict.items():
-            if value == None:
-                a_dict[key] = 'none'
-        return a_dict
+        return {key: ('none' if value is None else value) for key, value in a_dict.items()}
 
     # weatherForecastUncertainty is required by the dashboard,
     # however some testcases don't report it.
     # This is a workaround
     def add_forecast_uncertainty(self, scenario):
-        if not 'weatherForecastUncertainty' in scenario:
+        if 'weatherForecastUncertainty' not in scenario:
             scenario['weatherForecastUncertainty'] = 'deterministic'
 
         return scenario

@@ -114,7 +114,7 @@ class Forecaster(object):
                 self.start_store = start
                 self.stop_store = stop
                 update_error = True
-            if (start != self.start_store) or (stop != self.stop_store):
+            elif (start != self.start_store) or (stop != self.stop_store):
                 self.start_store = start
                 self.stop_store = stop
                 update_error = True
@@ -124,8 +124,7 @@ class Forecaster(object):
         # If uncertainty scenario for outside dry bulb temperature, add any error and re-sample to requested interval
         if 'TDryBul' in point_names and any(temperature_params.values()):
             if (not hasattr(self, 'error_forecast_temp')) or update_error:
-                if seed is not None:
-                    np.random.seed(seed)
+                temp_rng = np.random.default_rng(seed)
                 # error in the forecast
                 self.error_forecast_temp = predict_temperature_error_AR1(
                     hp=int((horizon+3600) / 3600 + 1), # Use interval of 3600 to create error
@@ -133,7 +132,8 @@ class Forecaster(object):
                     K0=temperature_params["K0"],
                     F=temperature_params["F"],
                     K=temperature_params["K"],
-                    mu=temperature_params["mu"])
+                    mu=temperature_params["mu"],
+                    rng=temp_rng)
             # Get the forecast data for TDryBul at 3600 interval
             forecast['TDryBul'] = np.array(self.case.data_manager.get_data(variables=['TDryBul'],
                                                                            index=index_uncertain,
@@ -141,8 +141,6 @@ class Forecaster(object):
             # add forecast error to dry bulb temperature
             forecast['TDryBul'] = forecast['TDryBul'] - self.error_forecast_temp
             # interpolate error to interval
-            x = np.arange(0,horizon+0.1,interval).astype(int)
-            xp = np.arange(0,horizon+0.1,3600).astype(int)
             forecast['TDryBul'] = np.interp(forecast['time'],index_uncertain,forecast['TDryBul'])
             forecast['TDryBul'] = forecast['TDryBul'].tolist()
 
@@ -157,16 +155,16 @@ class Forecaster(object):
                 upper_bound = 2 * original_HGloHor
                 indices = np.where(original_HGloHor > 50)[0]
                 for i in range(200):
-                    if seed is not None:
-                        np.random.seed(seed+i*i)
+                    solar_rng = np.random.default_rng(None if seed is None else seed + i * i)
                     error_forecast_solar = predict_solar_error_AR1(
                         int((horizon+3600) / 3600 + 1), # Generate error at 3600 interval
                         solar_params["ag0"],
                         solar_params["bg0"],
                         solar_params["phi"],
                         solar_params["ag"],
-                        solar_params["bg"])
-                    # add forecast error to dry bulb temperature
+                        solar_params["bg"],
+                        rng=solar_rng)
+                    # add forecast error to global horizontal irradiance
                     forecast['HGloHor'] = original_HGloHor - error_forecast_solar
                     # Check if any point in forecast['HGloHor'] is out of the specified range
                     condition = np.any((forecast['HGloHor'][indices] > 2 * original_HGloHor[indices]) |
@@ -181,8 +179,6 @@ class Forecaster(object):
             else:
                 forecast['HGloHor'] = self.forecast_solar_store
             # interpolate data to interval
-            x = np.arange(0,horizon+0.1,interval).astype(int)
-            xp = np.arange(0,horizon+0.1,3600).astype(int)
             forecast['HGloHor'] = np.interp(forecast['time'],index_uncertain,forecast['HGloHor'])
             forecast['HGloHor'] = forecast['HGloHor'].tolist()
 

@@ -42,7 +42,7 @@ class CustomKPI(object):
         """
         # A temporary array to contain the streaming data
         temp = []
-        for point, value in self.data_points.items():
+        for _point, value in self.data_points.items():
             if value in data:
                 temp.append(data[value])
         # Customized data post-processing

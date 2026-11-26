@@ -51,7 +51,7 @@ class Job:
         self.timeout = float(os.environ["BOPTEST_TIMEOUT"])
         # Avoid S3 round-trip for small, high-frequency result payloads.
         self.max_inline_result_bytes = int(
-            os.environ.get("BOPTEST_MAX_INLINE_RESULT_BYTES", 1000 * 1024)
+            os.environ.get("BOPTEST_MAX_INLINE_RESULT_BYTES", str(1000 * 1024))
         )
 
         # Prepare a directory where the test will run
@@ -160,7 +160,7 @@ class Job:
         try:
             return handler(params)
         except Exception as e:
-            raise Job.InvalidRequestError(e)
+            raise Job.InvalidRequestError(e) from e
 
     def process_messages(self):
         request_id = False
@@ -209,7 +209,7 @@ class Job:
         start_time = params.get("start_time")
         warmup_period = params.get("warmup_period")
         final_time = params.get("final_time")
-        final_time = float(final_time) if final_time else np.inf
+        final_time = float(final_time) if final_time is not None else np.inf
 
         return self.package_response(self.tc.initialize(start_time, warmup_period, final_time))
 
@@ -250,15 +250,15 @@ class Job:
         return self.package_response(self.tc.get_scenario())
 
     def set_scenario(self, params):
-        if not 'electricity_price' in params:
+        if 'electricity_price' not in params:
             params['electricity_price'] = None
-        if not 'time_period' in params:
+        if 'time_period' not in params:
             params['time_period'] = None
-        if not 'temperature_uncertainty' in params:
+        if 'temperature_uncertainty' not in params:
             params['temperature_uncertainty'] = None
-        if not 'solar_uncertainty' in params:
+        if 'solar_uncertainty' not in params:
             params['solar_uncertainty'] = None
-        if not 'seed' in params:
+        if 'seed' not in params:
             params['seed'] = None
         return self.package_response(self.tc.set_scenario(params))
 

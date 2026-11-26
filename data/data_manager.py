@@ -71,10 +71,10 @@ class Data_Manager(object):
         '''
 
         # Find the kpi.json
-        try:
+        if self.case is not None and hasattr(self.case, 'kpi_json'):
             # Case when we are loading data into a test case
             kpi_json = self.case.kpi_json
-        except:
+        else:
             # Case when we are saving data into a compiled fmu
             with open(self.kpi_path,'r') as f:
                 kpi_json = json.loads(f.read())
@@ -84,7 +84,7 @@ class Data_Manager(object):
 
         # Go through kpi_json to find zone identifiers
         for source in kpi_json.keys():
-            if '[' and ']' in source:
+            if '[' in source and ']' in source:
                 zone_id = source[source.find('[')+1:source.find(']')]
                 if zone_id not in zone_ids:
                     zone_ids.append(zone_id)
@@ -155,9 +155,10 @@ class Data_Manager(object):
                 
                 # Check if all weather variables are included in weather.csv
                 if 'weather' in f:
-                    if not set(cols) <= set(weather_keys):
+                    missing_weather = set(weather_keys).difference(set(cols))
+                    if missing_weather:
                         warnings.warn('The file weather.csv is missing '\
-                        'the following variables '+str(set(weather_keys).difference(set(cols)))+'.', Warning)
+                        'the following variables '+str(missing_weather)+'.', Warning, stacklevel=2)
                 
                 if 'time' in cols:
                     for col in cols.drop('time'):
@@ -190,7 +191,7 @@ class Data_Manager(object):
                     'intention is to store data from this file into the '\
                     'test case data, make sure that the file includes a '\
                     'column with time in the header indicating the '\
-                    'seconds from the beginning of the year', Warning)
+                    'seconds from the beginning of the year', Warning, stacklevel=2)
                     print(f)
 
     def save_data_and_jsons(self, fmu_path):
@@ -208,59 +209,57 @@ class Data_Manager(object):
         '''
 
         # Open the fmu zip file in append mode
-        self.z_fmu = zipfile.ZipFile(fmu_path,'a')
+        with zipfile.ZipFile(fmu_path, 'a') as z_fmu:
+            self.z_fmu = z_fmu
 
-        # Find the models directory
-        models_dir = os.path.split(os.path.abspath(fmu_path))[0]
+            # Find the models directory
+            models_dir = os.path.split(os.path.abspath(fmu_path))[0]
 
-        # Find the Resources folder
-        resources_dir = os.path.join(models_dir, 'Resources')
+            # Find the Resources folder
+            resources_dir = os.path.join(models_dir, 'Resources')
 
-        # Find the kpis.json path
-        self.kpi_path = os.path.join(models_dir, 'kpis.json')
-        # Find the days.json path
-        self.days_path = os.path.join(models_dir, 'days.json')
-        # Find the config.json path
-        self.config_path = os.path.join(models_dir, 'config.json')
+            # Find the kpis.json path
+            self.kpi_path = os.path.join(models_dir, 'kpis.json')
+            # Find the days.json path
+            self.days_path = os.path.join(models_dir, 'days.json')
+            # Find the config.json path
+            self.config_path = os.path.join(models_dir, 'config.json')
 
-        if os.path.exists(resources_dir):
-            # Find all files within Resources folder
-            self.files = []
-            for root, _, files in os.walk(resources_dir):
-                for f in files:
-                    self.files.append(os.path.join(root,f))
+            if os.path.exists(resources_dir):
+                # Find all files within Resources folder
+                self.files = []
+                for root, _, files in os.walk(resources_dir):
+                    for f in files:
+                        self.files.append(os.path.join(root,f))
 
-            # Write a copy all .csv files within the fmu resources folder
-            self._append_csv_data()
-        else:
-            warnings.warn('No Resources folder found for this FMU, ' \
-                          'No additional data will be stored within the FMU.')
+                # Write a copy all .csv files within the fmu resources folder
+                self._append_csv_data()
+            else:
+                warnings.warn('No Resources folder found for this FMU, ' \
+                              'No additional data will be stored within the FMU.', stacklevel=2)
 
-        # Write a copy of the kpis.json within the fmu resources folder
-        if os.path.exists(self.kpi_path):
-            self.z_fmu.write(self.kpi_path,
-                             os.path.join('resources', 'kpis.json'))
-        else:
-            warnings.warn('No kpis.json found for this test case, ' \
-                          'use the parsing/parser.py to get this file or otherwise create it.')
+            # Write a copy of the kpis.json within the fmu resources folder
+            if os.path.exists(self.kpi_path):
+                self.z_fmu.write(self.kpi_path,
+                                 os.path.join('resources', 'kpis.json'))
+            else:
+                warnings.warn('No kpis.json found for this test case, ' \
+                              'use the parsing/parser.py to get this file or otherwise create it.', stacklevel=2)
 
-        # Write a copy of the days.json within the fmu resources folder
-        if os.path.exists(self.days_path):
-            self.z_fmu.write(self.days_path,
-                             os.path.join('resources', 'days.json'))
-        else:
-            warnings.warn('No days.json found for this test case, ' \
-                          'use the data/find_days.py to get this file or otherwise create it.')
+            # Write a copy of the days.json within the fmu resources folder
+            if os.path.exists(self.days_path):
+                self.z_fmu.write(self.days_path,
+                                 os.path.join('resources', 'days.json'))
+            else:
+                warnings.warn('No days.json found for this test case, ' \
+                              'use the data/find_days.py to get this file or otherwise create it.', stacklevel=2)
 
-        # Write a copy of config.json to the fmu resources folder
-        if os.path.exists(self.config_path):
-            self.z_fmu.write(self.config_path,
-                             os.path.join('resources', 'config.json'))
-        else:
-            warnings.warn('No config.json found for this test case')
-
-        # Close the fmu
-        self.z_fmu.close()
+            # Write a copy of config.json to the fmu resources folder
+            if os.path.exists(self.config_path):
+                self.z_fmu.write(self.config_path,
+                                 os.path.join('resources', 'config.json'))
+            else:
+                warnings.warn('No config.json found for this test case', stacklevel=2)
 
     def get_data(self, horizon=24*3600, interval=None, index=None,
                  variables=None, category=None):
@@ -309,6 +308,9 @@ class Data_Manager(object):
         load during the co-simulation
 
         '''
+
+        if self.case is None:
+            raise ValueError('Data_Manager.get_data() requires an attached testcase.')
 
         # Filter the requested data columns
         if variables is not None:
@@ -381,97 +383,91 @@ class Data_Manager(object):
 
         '''
 
+        if self.case is None:
+            raise ValueError('Data_Manager.load_data_and_jsons() requires an attached testcase.')
+
         # Point to the fmu zip file
-        z_fmu = zipfile.ZipFile(self.case.fmupath, 'r')
-        # The following will work in any OS because the zip format
-        # specifies a forward slash.
+        with zipfile.ZipFile(self.case.fmupath, 'r') as z_fmu:
+            # The following will work in any OS because the zip format
+            # specifies a forward slash.
 
-        # Load kpi json
-        json_str = z_fmu.open('resources/kpis.json').read()
-        self.case.kpi_json = json.loads(json_str)
-        # Load days json
-        json_str = z_fmu.open('resources/days.json').read()
-        self.case.days_json = json.loads(json_str)
-        # Load config json
-        json_str = z_fmu.open('resources/config.json').read()
-        self.case.config_json = json.loads(json_str)
+            # Load kpi json
+            json_str = z_fmu.open('resources/kpis.json').read()
+            self.case.kpi_json = json.loads(json_str)
+            # Load days json
+            json_str = z_fmu.open('resources/days.json').read()
+            self.case.days_json = json.loads(json_str)
+            # Load config json
+            json_str = z_fmu.open('resources/config.json').read()
+            self.case.config_json = json.loads(json_str)
 
-        # Find the test case data files
-        files = []
-        for f in z_fmu.namelist():
-            if f.startswith('resources/') and f.endswith('.csv'):
-                if 'resource_file_exclusion' in self.case.config_json:
-                    if f.split('/')[-1] in self.case.config_json['resource_file_exclusion']:
-                        print('{0} found on"resource_file_exclusion" list.  Not loading data into testcase.'.format(f))
+            # Find the test case data files
+            files = []
+            for f in z_fmu.namelist():
+                if f.startswith('resources/') and f.endswith('.csv'):
+                    if 'resource_file_exclusion' in self.case.config_json:
+                        if f.split('/')[-1] in self.case.config_json['resource_file_exclusion']:
+                            print('{0} found on"resource_file_exclusion" list.  Not loading data into testcase.'.format(f))
+                        else:
+                            files.append(f)
                     else:
                         files.append(f)
+
+            # Find the minimum sampling resolution
+            sampling = 3600.
+            for f in files:
+                df = pd.read_csv(z_fmu.open(f), comment='#')
+                if 'time' in df.keys():
+                    new_sampling = df.iloc[1]['time']-df.iloc[0]['time']
+                    if new_sampling<sampling:
+                        sampling=new_sampling
+
+            # Define the index for one year with the minimum sampling found
+            index = np.linspace(0.,3.1536e+7,int(3.1536e+7/sampling+1),dtype='int')
+
+            # Get zone and boundary data keys allowed
+            zon_keys, bou_keys = self._get_zone_and_boundary_keys()
+
+            # Collect resampled columns into a dict first to avoid DataFrame fragmentation warnings
+            loaded_cols = {}
+
+            # Load the test case data
+            for f in files:
+                df = pd.read_csv(z_fmu.open(f))
+                cols = df.keys()
+
+                if 'time' in cols:
+                    for col in cols.drop('time'):
+                        # Check that column has any of the allowed data keys
+                        if not( (col in zon_keys) or (col in bou_keys) ):
+                            raise KeyError('The data column {0} from file {1} of the fmu '\
+                                           'does not match any of the allowed column keys and therefore '\
+                                           'it cannot be loaded into the test case. Test case data '\
+                                           'variables are used for forecasting and KPI calculation. If '\
+                                           'you want this variable to be part of the test case data '\
+                                           'make sure that the column has a key with any of the specified '\
+                                           'formats in categories.json and that, if it is a zone related '\
+                                           'key, it is in the format: variable[zone_identifier].  If you '\
+                                           'do not intend for this variable to be included, consider adding '\
+                                           'the file it is contained within to the "resource_file_exclusion" '\
+                                           'list in the test case config.json.'.format(col,f))
+                        else:
+                            for category in self.categories:
+                                # Use linear interpolation for continuous variables
+                                if any(col.startswith(key) for key in self.categories['weather']):
+                                    loaded_cols[col] = np.interp(index, df['time'], df[col])
+                                # Use forward fill for discrete variables
+                                elif any(col.startswith(key) for key in self.categories[category]):
+                                    loaded_cols[col] = self.interp0(index, df['time'].values, df[col].values)
+
                 else:
-                    files.append(f)
+                    warnings.warn('The following file does not have '\
+                    'time column and therefore no data is going to '\
+                    'be used from this file as test case data.', Warning, stacklevel=2)
+                    print(f)
 
-        # Find the minimum sampling resolution
-        sampling = 3600.
-        for f in files:
-            df = pd.read_csv(z_fmu.open(f), comment='#')
-            if 'time' in df.keys():
-                new_sampling = df.iloc[1]['time']-df.iloc[0]['time']
-                if new_sampling<sampling:
-                    sampling=new_sampling
-
-        # Define the index for one year with the minimum sampling found
-        index = np.linspace(0.,3.1536e+7,int(3.1536e+7/sampling+1),dtype='int')
-
-        # Get zone and boundary data keys allowed
-        zon_keys, bou_keys = self._get_zone_and_boundary_keys()
-        
-        
-        # Initialize test case data frame
-        self.case.data = \
-            pd.DataFrame(index=index).rename_axis('time')
-
-        # Load the test case data
-        for f in files:
-            df = pd.read_csv(z_fmu.open(f))
-            cols = df.keys()
-                               
-            if 'time' in cols:
-                for col in cols.drop('time'):
-                    # Check that column has any of the allowed data keys
-                    if not( (col in zon_keys) or (col in bou_keys) ):
-                        raise KeyError('The data column {0} from file {1} of the fmu '\
-                                       'does not match any of the allowed column keys and therefore '\
-                                       'it cannot be loaded into the test case. Test case data '\
-                                       'variables are used for forecasting and KPI calculation. If '\
-                                       'you want this variable to be part of the test case data '\
-                                       'make sure that the column has a key with any of the specified '\
-                                       'formats in categories.json and that, if it is a zone related '\
-                                       'key, it is in the format: variable[zone_identifier].  If you '\
-                                       'do not intend for this variable to be included, consider adding '\
-                                       'the file it is contained within to the "resource_file_exclusion" '\
-                                       'list in the test case config.json.'.format(col,f))
-                    else:
-                        for category in self.categories:
-                            # Use linear interpolation for continuous variables
-                            if any(col.startswith(key) for key in self.categories['weather']):
-                                
-                                self.case.data.loc[:,col] = np.interp(self.case.data.index,\
-                                                                     df['time'],df[col])
-                            # Use forward fill for discrete variables
-                            elif any(col.startswith(key) for key in self.categories[category]):
-
-                                self.case.data.loc[:,col] = self.interp0(self.case.data.index,\
-                                                                     df['time'].values,df[col].values)
-
-            else:                        
-                warnings.warn('The following file does not have '\
-                'time column and therefore no data is going to '\
-                'be used from this file as test case data.', Warning)
-                print(f)
-
-        # Close the fmu
-        z_fmu.close()
-
-        # Convert any string formatted numbers to floats.
-        self.case.data = self.case.data.applymap(float)
+        # Build test case DataFrame in one shot and convert numeric strings to float
+        self.case.data = pd.DataFrame(loaded_cols, index=index).rename_axis('time').astype(float)
 
     def get_data_metadata(self):
         '''Get the metadata of the test case data variables.
@@ -490,6 +486,9 @@ class Data_Manager(object):
             }
 
         '''
+
+        if self.case is None:
+            raise ValueError('Data_Manager.get_data_metadata() requires an attached testcase.')
 
         data_metadata = dict()
         for key in self.case.data.columns:
@@ -511,6 +510,8 @@ class Data_Manager(object):
                 metadata = self.categories['internalGains'][var]
             elif var in self.categories['setpoints']:
                 metadata = self.categories['setpoints'][var]
+            else:
+                raise KeyError('Unknown data variable category for key: {0}'.format(key))
             # Add key with metadata to dictionary
             data_metadata[key] = metadata
 
@@ -532,6 +533,9 @@ class Data_Manager(object):
             Interpolated dataframe
 
         '''
+        if self.case is None:
+            raise ValueError('Data_Manager.interpolate_data() requires an attached testcase.')
+
         for key in df.keys():
             # Use linear interpolation for continuous variables
             if key in self.categories['weather']:
@@ -563,21 +567,12 @@ class Data_Manager(object):
             The interpolated values, same length as x.
         """
     
-        def func(x0,k):
-            if x0 <= xp[0]:
-                return yp[0], k
-            if x0 >= xp[-1]:
-                return yp[-1], k
-           
-            while x0 >= xp[k]:
-                k += 1
-            return yp[k-1], k
-        k = 0
-        y = list()
-        for x0 in x:           
-            y0,k = func(x0,k)
-            y.append(y0)
-        return np.array(y)
+        x_arr = np.asarray(x)
+        xp_arr = np.asarray(xp)
+        yp_arr = np.asarray(yp)
+        idx = np.searchsorted(xp_arr, x_arr, side='right') - 1
+        idx = np.clip(idx, 0, len(xp_arr) - 1)
+        return yp_arr[idx]
 
 
 if __name__ == "__main__":

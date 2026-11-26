@@ -29,8 +29,6 @@ from __future__ import print_function
 import json
 import os
 import subprocess
-import sys
-from datetime import datetime
 import redis
 from .logger import Logger
 from kubernetes import client, config
@@ -70,7 +68,7 @@ class Worker:
             pod = v1.read_namespaced_pod(name=os.environ['HOSTNAME'], namespace="default")
             pod.metadata.annotations["controller.kubernetes.io/pod-deletion-cost"] = pod_deletion_cost
             v1.patch_namespaced_pod(name=os.environ['HOSTNAME'], namespace="default", body=pod)
-        except botocore.exceptions.ClientError as e:
+        except client.exceptions.ApiException as e:
             self.logger.info("Exception while updating k8s pod worker annotation pod-deletion-cost {}".format(e))
 
     def run(self):
@@ -97,5 +95,5 @@ class Worker:
                     else:
                         self.process_job(job)
 
-            except BaseException as e:
+            except Exception as e:
                 self.logger.info(f'Exception while processing messages in worker: {e}')
