@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given, strategies as st
 
 from examples.python.controllers import baseline, pid, pidTwoZones, sup
-from tests.support.allure_helpers import Severity, epic, feature, severity, story
+from tests.support.allure_helpers import epic, feature
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

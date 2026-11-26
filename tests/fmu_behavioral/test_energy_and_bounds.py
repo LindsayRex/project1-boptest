@@ -55,7 +55,8 @@ def test_fmu_power_nonnegative_and_kpis_finite_under_midpoint_override(fmu_path:
     """Every KPI power signal must remain >= -1e-6 W and finite under midpoint active control."""
     tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
     try:
-        tc.initialize(start_time=20 * 86400, warmup_period=3600)
+        st_init, msg_init, _ = tc.initialize(start_time=20 * 86400, warmup_period=3600)
+        assert st_init == 200, f"{fmu_path.parents[1].name} initialize failed: {msg_init}"
         tc.set_step(900)
 
         # Build safe midpoint command for all _u inputs

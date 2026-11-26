@@ -47,6 +47,7 @@ DEFAULT_TARGETS: list[str] = [
     "parsing/simulate.py",
     "testcase.py",
     "service/worker/worker.py",
+    "service/worker/logger.py",
     "service/worker/jobs/boptest_run_test/job.py",
     "service/provision/boptest_submit/boptest_submit.py",
     "bacnet/BopTestProxy.py",
@@ -54,7 +55,9 @@ DEFAULT_TARGETS: list[str] = [
     "examples/python/controllers/pidTwoZones.py",
     "examples/python/controllers/sup.py",
     "examples/python/controllers/baseline.py",
+    "examples/python/controllers/controller.py",
     "examples/python/custom_kpi/custom_kpi_calculator.py",
+    "examples/python/custom_kpi/custom_kpis_example.py",
     "examples/python/interface.py",
 ]
 
@@ -155,12 +158,23 @@ def main() -> int:
     )
     ap.add_argument("--paths", nargs="+", default=DEFAULT_TARGETS)
     ap.add_argument("--tests", nargs="+", default=DEFAULT_TESTS)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", "-j", type=int, default=4)
     ap.add_argument(
-        "--cap-per-file",
-        type=int,
-        default=7,
-        help="Max mutants per file (default 7 per Google diff-local method; 0 = uncapped).",
+        "--no-cache",
+        action="store_true",
+        help="Bypass pytestmut incremental cache for a clean baseline run.",
+    )
+    ap.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional explicit pytestmut TOML config path (defaults to pyproject.toml).",
+    )
+    ap.add_argument(
+        "--time-limit",
+        type=float,
+        default=None,
+        help="Optional wall-clock budget in seconds after which no new mutant starts.",
     )
     ap.add_argument(
         "--output",
@@ -181,16 +195,24 @@ def main() -> int:
         "-m",
         "pytestmut",
         "run",
-        f"--workers={args.workers}",
+        "-j",
+        str(args.workers),
+        "--report",
+        "json",
+        "--report",
+        "markdown",
     ]
+    if args.config is not None:
+        cmd.extend(["--config", str(args.config)])
+    if args.no_cache:
+        cmd.append("--no-cache")
+    if args.time_limit is not None:
+        cmd.extend(["--time-limit", str(args.time_limit)])
     if args.diff_base and not args.full_audit:
-        cmd.append(f"--diff={args.diff_base}")
-    for p in paths:
-        cmd.append(f"--path={p}")
-    if args.cap_per_file > 0 and not args.full_audit:
-        cmd.append(f"--max-mutants={args.cap_per_file * len(paths)}")
-    cmd.append("--")
-    cmd.extend(args.tests)
+        cmd.extend(["--diff", args.diff_base])
+    for t in args.tests:
+        cmd.extend(["--tests", t])
+    cmd.extend(paths)
 
     print("Running:", " ".join(cmd), flush=True)
     proc = subprocess.run(cmd, cwd=REPO_ROOT, check=False)

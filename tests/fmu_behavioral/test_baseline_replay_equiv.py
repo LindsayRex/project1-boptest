@@ -62,7 +62,8 @@ def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Pat
     tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
     try:
         start_s = 15 * 86400
-        tc.initialize(start_time=start_s, warmup_period=3600)
+        st_init1, msg_init1, _ = tc.initialize(start_time=start_s, warmup_period=3600)
+        assert st_init1 == 200, f"{fmu_path.parents[1].name} initialize #1 failed: {msg_init1}"
         tc.set_step(900)
         for _ in range(8):
             st, msg, y = tc.advance({})
@@ -73,7 +74,8 @@ def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Pat
         assert st1 == 200
 
         # Cold repeat
-        tc.initialize(start_time=start_s, warmup_period=3600)
+        st_init2, msg_init2, _ = tc.initialize(start_time=start_s, warmup_period=3600)
+        assert st_init2 == 200, f"{fmu_path.parents[1].name} initialize #2 failed: {msg_init2}"
         tc.set_step(900)
         for _ in range(8):
             st, msg, _ = tc.advance({})

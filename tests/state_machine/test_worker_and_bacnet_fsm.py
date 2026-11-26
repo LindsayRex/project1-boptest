@@ -7,7 +7,6 @@ import types
 from datetime import datetime
 from unittest.mock import MagicMock
 
-import numpy as np
 import pytest
 from hypothesis import strategies as st
 from hypothesis.stateful import rule

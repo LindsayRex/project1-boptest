@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import sys
 import types
 import xml.etree.ElementTree as ET
@@ -27,7 +28,6 @@ import pytest
 from data.data_manager import Data_Manager
 from examples.python.controllers.controller import Controller
 from examples.python.custom_kpi.custom_kpi_calculator import CustomKPI
-from examples.python.custom_kpi.custom_kpis_example import Deviation, MovingAverage
 from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -186,7 +186,11 @@ def test_data_manager_zip_save_load_roundtrip_and_metadata(tmp_path: Path) -> No
     assert loader._get_zone_identifiers() == ["zoneA"]
     meta = loader.get_data_metadata()
     assert "TDryBul" in meta and "LowerSetp[zoneA]" in meta
+    assert "time" not in case.data.columns
+    assert int(case.data.index[0]) == 0
+    assert int(case.data.index[-1]) == 31536000
     assert np.allclose(case.data["LowerSetp[zoneA]"].to_numpy(), 293.15)
+    assert math.isclose(float(case.data["TDryBul"].iloc[0]), 285.0, abs_tol=1e-9)
 
 
 @pytest.mark.parsing

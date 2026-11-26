@@ -149,7 +149,14 @@ def test_ar1_error_generators_shape_and_finiteness() -> None:
     params = json.loads(UNCERTAINTY_JSON.read_text(encoding="utf-8"))
     t_p = params["temperature"]["medium"]
     s_p = params["solar"]["medium"]
-    e_t = predict_temperature_error_AR1(25, t_p["F0"], t_p["K0"], t_p["F"], t_p["K"], t_p["mu"])
-    e_s = predict_solar_error_AR1(25, s_p["ag0"], s_p["bg0"], s_p["phi"], s_p["ag"], s_p["bg"])
+    e_t = predict_temperature_error_AR1(
+        25, t_p["F0"], t_p["K0"], t_p["F"], t_p["K"], t_p["mu"], rng=np.random.default_rng(7)
+    )
+    e_s = predict_solar_error_AR1(
+        25, s_p["ag0"], s_p["bg0"], s_p["phi"], s_p["ag"], s_p["bg"], rng=np.random.default_rng(7)
+    )
     assert e_t.shape == (25,) and np.all(np.isfinite(e_t))
     assert e_s.shape == (25,) and np.all(np.isfinite(e_s))
+    # Kills error[0] -> error[1] index-shift mutants (initial draw must populate index 0)
+    assert e_t[0] != 0.0
+    assert e_s[0] != 0.0

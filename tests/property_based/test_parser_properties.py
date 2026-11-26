@@ -70,7 +70,7 @@ def test_simulate_py_uses_equality_not_identity_for_string_literals() -> None:
     bad_is_comparisons = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Compare):
-            for op, comp in zip(node.ops, node.comparators):
+            for op, comp in zip(node.ops, node.comparators, strict=True):
                 if isinstance(op, (ast.Is, ast.IsNot)) and isinstance(comp, ast.Constant):
                     if isinstance(comp.value, (str, bytes, int, float)) and not isinstance(
                         comp.value, bool

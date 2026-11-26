@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tests.support.allure_helpers import ALLURE_AVAILABLE, write_allure_environment
+from tests.support.allure_helpers import ALLURE_AVAILABLE, write_allure_environment  # noqa: E402
 
 PYFMI_AVAILABLE = importlib.util.find_spec("pyfmi") is not None
 

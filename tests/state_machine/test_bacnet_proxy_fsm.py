@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 import sys
 import types
+from typing import ClassVar
 from unittest.mock import MagicMock
 
 import pytest
@@ -112,7 +113,7 @@ def _load_bacnet_proxy_module():
     rdflib_mod = _mod("rdflib")
 
     class _FakeGraph:
-        rows: list[tuple[str, str, str, str, str | None]] = []
+        rows: ClassVar[list[tuple[str, str, str, str, str | None]]] = []
 
         def parse(self, _cfg):
             return self
@@ -122,7 +123,7 @@ def _load_bacnet_proxy_module():
 
     rdflib_mod.Graph = _FakeGraph
 
-    saved = {k: sys.modules.get(k) for k in list(stub_tree) + ["bacnet.BopTestProxy"]}
+    saved = {k: sys.modules.get(k) for k in [*stub_tree, "bacnet.BopTestProxy"]}
     sys.modules.update(stub_tree)
     sys.modules.pop("bacnet.BopTestProxy", None)
     try:

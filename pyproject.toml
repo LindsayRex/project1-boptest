@@ -281,6 +281,7 @@ paths = [
     "parsing/parser.py",
     "parsing/simulate.py",
     "service/worker/worker.py",
+    "service/worker/logger.py",
     "service/worker/jobs/boptest_run_test/job.py",
     "service/provision/boptest_submit/boptest_submit.py",
     "bacnet/BopTestProxy.py",
@@ -288,7 +289,9 @@ paths = [
     "examples/python/controllers/pidTwoZones.py",
     "examples/python/controllers/sup.py",
     "examples/python/controllers/baseline.py",
+    "examples/python/controllers/controller.py",
     "examples/python/custom_kpi/custom_kpi_calculator.py",
+    "examples/python/custom_kpi/custom_kpis_example.py",
     "examples/python/interface.py",
 ]
 exclude = [

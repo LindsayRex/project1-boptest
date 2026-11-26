@@ -245,6 +245,30 @@ def test_peak_demand_invariant_to_nonuniform_cvode_timestamp_clustering(
     assert math.isclose(tc.pele_dict["p_ele_y"], ref_dict["p_ele_y"], rel_tol=1e-6, abs_tol=1e-9)
 
 
+@pytest.mark.differential
+@pytest.mark.regression
+@story("15-min peak demand handles non-zero start time and empty interior gaps without NaN")
+@severity(Severity.CRITICAL)
+def test_peak_demand_nonzero_start_and_sparse_gap_matches_golden_ruler() -> None:
+    """Verify _compute_peak_demand with k_min > 0 and an empty 900 s interior bin (kills diff survivors)."""
+    # Starts at t = 1800 s (k_min = 2 != 0), with a sparse segment spanning an interior bin
+    # and a flat second segment at t = 5400..6300 s.
+    t = np.array([1800.0, 2700.0, 5400.0, 6300.0], dtype=np.float64)
+    p = np.array([1000.0, 1000.0, 4000.0, 4000.0], dtype=np.float64)
+    area = 100.0
+    ref_peak, ref_dict = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"p_ele_y": p}, area, 900.0)
+    tc = _FakeTestCase(
+        area=area,
+        kpi_json={"ElectricPower": ["p_ele_y"]},
+        y_store={"time": t.tolist(), "p_ele_y": p.tolist()},
+    )
+    cal = KPI_Calculator(tc)
+    got_peak = cal.get_peak_electricity()
+    assert math.isfinite(got_peak)
+    assert math.isclose(got_peak, ref_peak, rel_tol=1e-9, abs_tol=1e-9)
+    assert math.isclose(tc.pele_dict["p_ele_y"], ref_dict["p_ele_y"], rel_tol=1e-9, abs_tol=1e-9)
+
+
 @pytest.mark.regression
 @story("Peak attribution populates every ElectricPower source (kills PY-03)")
 @severity(Severity.CRITICAL)
@@ -302,8 +326,8 @@ def test_actuator_travel_exact_tv_and_safe_on_duplicate_cvode_timestamps(
     idx = min(dup_idx, n - 1)
     t = [float(i * 60) for i in range(n)]
     # Inject a duplicate CVODE event timestamp at `idx`
-    t_dup = t[:idx] + [t[idx], t[idx]] + t[idx + 1 :]
-    y_dup = vals[:idx] + [vals[idx], vals[idx]] + vals[idx + 1 :]
+    t_dup = [*t[:idx], t[idx], t[idx], *t[idx + 1 :]]
+    y_dup = [*vals[:idx], vals[idx], vals[idx], *vals[idx + 1 :]]
     ref_tv = actuator_total_variation_ref(t_dup, y_dup)
 
     y_store = {"time": [t_dup[0]], "valve_y": [y_dup[0]]}
