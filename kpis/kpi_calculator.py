@@ -10,7 +10,6 @@ performance indicators.
 '''
 
 import numpy as np
-import pandas as pd
 from collections import OrderedDict
 
 class KPI_Calculator(object):
@@ -405,6 +404,91 @@ class KPI_Calculator(object):
 
         return self.ener_tot
 
+    def _compute_peak_demand(self, sources, i_last, bin_width_s=900.0):
+        '''Compute exact time-weighted 15-minute peak demand in kW/m^2 and per-signal attribution.
+
+        Integrates piecewise-linear power trajectories over fixed clock-aligned bins
+        [k * bin_width_s, (k + 1) * bin_width_s), making peak demand invariant to
+        non-uniform adaptive solver (CVODE) output grids and duplicate event timestamps.
+        '''
+        tim_data = np.asarray(self._get_data_from_last_index('time', i_last), dtype=np.float64)
+        area = float(self.case._get_area())
+        signals = []
+        series_list = []
+        for source in sources:
+            for signal in self.case.kpi_json[source]:
+                signals.append(signal)
+                series_list.append(
+                    np.asarray(self._get_data_from_last_index(signal, i_last), dtype=np.float64)
+                )
+        mat = np.vstack(series_list)
+        if tim_data.size == 1 or float(tim_data[-1] - tim_data[0]) <= 0.0:
+            peak_vec = mat[:, -1] / area / 1000.0
+            peak = float(np.sum(peak_vec))
+            contrib = OrderedDict(
+                (sig, float(peak_vec[idx])) for idx, sig in enumerate(signals)
+            )
+            return peak, contrib
+
+        t0 = tim_data[:-1]
+        t1 = tim_data[1:]
+        dt = t1 - t0
+        pos = dt > 0.0
+        t0 = t0[pos]
+        t1 = t1[pos]
+        dt = dt[pos]
+        p0 = mat[:, :-1][:, pos]
+        p1 = mat[:, 1:][:, pos]
+
+        k0 = np.floor(t0 / bin_width_s).astype(np.int64)
+        k1 = np.floor(np.nextafter(t1, -np.inf) / bin_width_s).astype(np.int64)
+        k_min = int(k0.min())
+        k_max = int(k1.max())
+        n_bins = k_max - k_min + 1
+
+        bin_int = np.zeros((len(signals), n_bins), dtype=np.float64)
+        bin_dur = np.zeros(n_bins, dtype=np.float64)
+
+        same = k0 == k1
+        if np.any(same):
+            b_idx = k0[same] - k_min
+            dt_same = dt[same]
+            seg_int = 0.5 * (p0[:, same] + p1[:, same]) * dt_same
+            np.add.at(bin_dur, b_idx, dt_same)
+            for s_idx in range(len(signals)):
+                np.add.at(bin_int[s_idx], b_idx, seg_int[s_idx])
+
+        cross_indices = np.flatnonzero(~same)
+        for seg_idx in cross_indices:
+            a0 = float(t0[seg_idx])
+            b0 = float(t1[seg_idx])
+            seg_total_dt = float(dt[seg_idx])
+            v0 = p0[:, seg_idx]
+            v1 = p1[:, seg_idx]
+            for k in range(int(k0[seg_idx]), int(k1[seg_idx]) + 1):
+                lo = max(a0, k * bin_width_s)
+                hi = min(b0, (k + 1) * bin_width_s)
+                sub_dt = hi - lo
+                if sub_dt <= 0.0:
+                    continue
+                f_lo = (lo - a0) / seg_total_dt
+                f_hi = (hi - a0) / seg_total_dt
+                v_lo = v0 + f_lo * (v1 - v0)
+                v_hi = v0 + f_hi * (v1 - v0)
+                b_off = k - k_min
+                bin_int[:, b_off] += 0.5 * (v_lo + v_hi) * sub_dt
+                bin_dur[b_off] += sub_dt
+
+        valid = bin_dur > 0.0
+        avg_w = bin_int[:, valid] / bin_dur[valid]
+        totals_kw_m2 = np.sum(avg_w, axis=0) / area / 1000.0
+        best = int(np.argmax(totals_kw_m2))
+        peak = float(totals_kw_m2[best])
+        contrib = OrderedDict(
+            (sig, float(avg_w[idx, best] / area / 1000.0)) for idx, sig in enumerate(signals)
+        )
+        return peak, contrib
+
     def get_peak_electricity(self):
         '''This method returns the measure of the total
         peak 15-minute electricity demand in kW/m^2.
@@ -426,27 +510,12 @@ class KPI_Calculator(object):
             self.pele_tot = None
             self.pele_dict = None
         else:
-            tim_data = np.array(self._get_data_from_last_index('time',self.i_last_pele))
-            df_pow_data_all = pd.DataFrame(index=tim_data)
-            # Calculate peak electricity
-            # [returns KW/m^2 - assumes power measured in Watts]
-            for source in self.sources_pele:
-                for signal in self.case.kpi_json[source]:
-                    pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pele))
-                    df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
-                    df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
-            df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
-            i = df_pow_data_all['total_demand'].idxmax()
-            peak = df_pow_data_all.loc[i,'total_demand']
+            peak, contrib = self._compute_peak_demand(self.sources_pele, self.i_last_pele)
             self.pele_tot = peak
-            # Find contributions to peak by each signal across all sources
             if self.pele_dict is None:
                 self.pele_dict = OrderedDict()
-            for source in self.sources_pele:
-                for signal in self.case.kpi_json[source]:
-                    self.pele_dict[signal] = df_pow_data_all.loc[i,signal]
+            for signal, val in contrib.items():
+                self.pele_dict[signal] = val
         # Assign to case
         self.case.pele_tot = self.pele_tot
         self.case.pele_dict = self.pele_dict
@@ -476,27 +545,12 @@ class KPI_Calculator(object):
             self.pgas_tot = None
             self.pgas_dict = None
         else:
-            tim_data = np.array(self._get_data_from_last_index('time',self.i_last_pgas))
-            df_pow_data_all = pd.DataFrame(index=tim_data)
-            # Calculate peak gas
-            # [returns KW/m^2 - assumes power measured in Watts]
-            for source in self.sources_pgas:
-                for signal in self.case.kpi_json[source]:
-                    pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pgas))
-                    df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
-                    df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
-            df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
-            i = df_pow_data_all['total_demand'].idxmax()
-            peak = df_pow_data_all.loc[i,'total_demand']
+            peak, contrib = self._compute_peak_demand(self.sources_pgas, self.i_last_pgas)
             self.pgas_tot = peak
-            # Find contributions to peak by each signal across all sources
             if self.pgas_dict is None:
                 self.pgas_dict = OrderedDict()
-            for source in self.sources_pgas:
-                for signal in self.case.kpi_json[source]:
-                    self.pgas_dict[signal] = df_pow_data_all.loc[i,signal]
+            for signal, val in contrib.items():
+                self.pgas_dict[signal] = val
         # Assign to case
         self.case.pgas_tot = self.pgas_tot
         self.case.pgas_dict = self.pgas_dict
@@ -521,32 +575,17 @@ class KPI_Calculator(object):
 
         '''
 
-        # If no gas in model return None, otherwise calculate
+        # If no district heating in model return None, otherwise calculate
         if len(self.sources_pdih)==0:
             self.pdih_tot = None
             self.pdih_dict = None
         else:
-            tim_data = np.array(self._get_data_from_last_index('time',self.i_last_pdih))
-            df_pow_data_all = pd.DataFrame(index=tim_data)
-            # Calculate peak gas
-            # [returns KW/m^2 - assumes power measured in Watts]
-            for source in self.sources_pdih:
-                for signal in self.case.kpi_json[source]:
-                    pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pdih))
-                    df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
-                    df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
-            df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
-            i = df_pow_data_all['total_demand'].idxmax()
-            peak = df_pow_data_all.loc[i,'total_demand']
+            peak, contrib = self._compute_peak_demand(self.sources_pdih, self.i_last_pdih)
             self.pdih_tot = peak
-            # Find contributions to peak by each signal across all sources
             if self.pdih_dict is None:
                 self.pdih_dict = OrderedDict()
-            for source in self.sources_pdih:
-                for signal in self.case.kpi_json[source]:
-                    self.pdih_dict[signal] = df_pow_data_all.loc[i,signal]
+            for signal, val in contrib.items():
+                self.pdih_dict[signal] = val
         # Assign to case
         self.case.pdih_tot = self.pdih_tot
         self.case.pdih_dict = self.pdih_dict
