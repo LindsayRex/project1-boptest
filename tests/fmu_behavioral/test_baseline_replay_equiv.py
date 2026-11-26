@@ -54,7 +54,7 @@ def _open_isolated_testcase(fmu_path: Path):
 
 
 @pytest.mark.slow
-@story("Cold re-initialization with activate=0 reproduces identical finite KPIs across all 15 FMUs")
+@story("Cold re-initialization with activate=0 reproduces identical finite KPIs across all 12 compiled FMUs")
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Path) -> None:

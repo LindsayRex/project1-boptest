@@ -139,7 +139,7 @@ def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, Any]], list[s
     return bypasses, dead
 
 
-@story("Zero unconnected Overwrite blocks across all 15 FMUs")
+@story("Zero unconnected Overwrite blocks across all 12 compiled FMUs")
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_no_dead_overwrite_blocks(fmu_path: Path) -> None:

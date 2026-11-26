@@ -26,7 +26,7 @@ tests/
 │   ├── observability_report.py            # Hypothesis Observability Census & vacuous-contract detector
 │   └── run_observability.sh               # One-command serial capture + census + optional coverage & Allure
 ├── ref/                                   # Layer 0: Independent pure-Python/NumPy Golden Ruler oracles
-├── static_invariants/                     # Layer 1: Sub-second XML/AST audits of all 15 compiled FMUs & legacy tests
+├── static_invariants/                     # Layer 1: Sub-second XML/AST audits of all 12 compiled FMUs & legacy tests
 ├── property_based/                        # Layer 2: Hypothesis @given invariants & differential oracle checks
 ├── state_machine/                         # Layer 3: ObservableStateMachine API/KPI/Worker/BACnet lifecycle proofs
 ├── fmu_behavioral/                        # Layer 4: Live PyFMI closed-loop physics & baseline replay checks
@@ -71,7 +71,7 @@ Every test in `tests/` carries explicit markers registered in `pyproject.toml` (
 
 ```bash
 # ── Switch by Verification Paradigm ─────────────────────────────────────────
-pytest -m "static_invariant"               # Sub-second XML/AST audit of all 15 FMUs
+pytest -m "static_invariant"               # Sub-second XML/AST audit of all 12 compiled FMUs
 pytest -m "property"                       # Hypothesis @given mathematical laws
 pytest -m "differential"                   # Differential oracle checks vs tests/ref/
 pytest -m "stateful"                       # RuleBasedStateMachine sequence invariants

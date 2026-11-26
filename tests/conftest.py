@@ -3,7 +3,7 @@
 Every verification paradigm under ``tests/`` is switchable via standard pytest markers
 registered in ``pyproject.toml`` under ``--strict-markers``:
 
-    pytest -m static_invariant         # XML/AST invariants across all 15 FMUs (<2s)
+    pytest -m static_invariant         # XML/AST invariants across all 12 compiled FMUs (<2s)
     pytest -m property                 # Hypothesis @given mathematical laws
     pytest -m differential             # Independent Golden Ruler oracle comparisons
     pytest -m stateful                 # ObservableStateMachine sequence invariants

@@ -1,4 +1,4 @@
-"""Dynamic PyFMI physical bounds, power non-negativity, and NaN rejection across all 15 FMUs."""
+"""Dynamic PyFMI physical bounds, power non-negativity, and NaN rejection across all 12 compiled FMUs."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def _open_isolated_testcase(fmu_path: Path):
 
 
 @pytest.mark.slow
-@story("All KPI power outputs stay non-negative & finite under midpoint active overrides across 15 FMUs")
+@story("All KPI power outputs stay non-negative & finite under midpoint active overrides across all 12 compiled FMUs")
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_fmu_power_nonnegative_and_kpis_finite_under_midpoint_override(fmu_path: Path) -> None:

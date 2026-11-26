@@ -152,7 +152,11 @@ def _select_monotonic_thermal_overrides(tc) -> tuple[dict[str, float], dict[str,
     - Direct thermal power actuators (`oveAct*_u`)
     - Supply air / hydronic heating supply temperature + reheat valve overrides
     """
-    tz_y = [k for k in tc.output_names if "TRoo" in k or "TZon" in k]
+    tz_y = [
+        k
+        for k in tc.output_names
+        if ("TRoo" in k or "TZon" in k) and "ove" not in k and "Set" not in k
+    ]
     assert tz_y, f"No zone temperature outputs found in {tc.output_names[:10]}"
 
     def _pair_bounds(keys: list[str], lo_target: float, hi_target: float) -> tuple[dict[str, float], dict[str, float]]:

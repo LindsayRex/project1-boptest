@@ -146,7 +146,7 @@ dev = [
 # Every test in `tests/` carries explicit paradigm/domain markers so users and
 # CI pipelines can switch individual layers on or off with `-m "..."`:
 #
-#   pytest -m "static_invariant"               # Sub-second XML/AST audit of all 15 FMUs
+#   pytest -m "static_invariant"               # Sub-second XML/AST audit of all 12 compiled FMUs
 #   pytest -m "property"                       # Hypothesis @given mathematical laws
 #   pytest -m "differential"                   # Independent Golden Ruler oracle comparisons
 #   pytest -m "stateful"                       # RuleBasedStateMachine lifecycle sequences
