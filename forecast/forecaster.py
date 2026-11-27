@@ -10,8 +10,9 @@ error_emulator module to generate errors for uncertain forecasts.
 
 '''
 from .error_emulator import predict_temperature_error_AR1, predict_solar_error_AR1, mean_filter
-import numpy as np
 import json
+import os
+import numpy as np
 
 
 class Forecaster(object):
@@ -199,7 +200,15 @@ class Forecaster(object):
 
         '''
 
-        with open(filepath, 'r') as f:
+        resolved_path = filepath
+        if not os.path.exists(resolved_path) and not os.path.isabs(resolved_path):
+            pkg_candidate = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                os.path.basename(resolved_path),
+            )
+            if os.path.exists(pkg_candidate):
+                resolved_path = pkg_candidate
+        with open(resolved_path) as f:
             uncertainty_params = json.load(f)
 
         return uncertainty_params

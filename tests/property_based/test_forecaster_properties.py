@@ -244,3 +244,15 @@ def test_ar1_error_generators_match_golden_ruler_recurrence(
     assert got_s.shape == (hp,) and np.all(np.isfinite(got_s))
     assert np.allclose(got_s, ref_s, rtol=1e-12, atol=1e-12)
     assert got_s[0] != 0.0
+
+
+@story("Forecaster resolves default uncertainty params even when invoked from an isolated working directory")
+@severity(Severity.CRITICAL)
+def test_forecaster_loads_default_params_from_isolated_cwd(tmp_path, monkeypatch) -> None:
+    """Running TestCase/Forecaster in a per-worker tmpdir MUST NOT require CWD symlinks."""
+    monkeypatch.chdir(tmp_path)
+    fc = Forecaster(testcase=object())
+    assert "temperature" in fc.uncertainty_params
+    assert "solar" in fc.uncertainty_params
+    with pytest.raises(FileNotFoundError):
+        fc.load_uncertainty_params("definitely_missing_params_file.json")

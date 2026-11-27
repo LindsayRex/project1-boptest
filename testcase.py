@@ -46,8 +46,11 @@ class TestCase(object):
 
         '''
 
-        # Set BOPTEST version number
-        with open('version.txt', 'r') as f:
+        # Set BOPTEST version number (resolve from CWD if present, else package directory)
+        version_path = 'version.txt'
+        if not os.path.exists(version_path):
+            version_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'version.txt')
+        with open(version_path) as f:
             self.version = f.read()
         # Set test case fmu path and check if path exists and throw execption
         self.fmupath = fmupath
@@ -1030,6 +1033,17 @@ class TestCase(object):
         if not hasattr(self, 'scenario'):
             self.scenario = {}
         try:
+            if not isinstance(scenario, dict):
+                raise TypeError(f"scenario must be a dict, got {type(scenario).__name__}")
+            scenario = dict(scenario)
+            for _key in (
+                'electricity_price',
+                'time_period',
+                'temperature_uncertainty',
+                'solar_uncertainty',
+                'seed',
+            ):
+                scenario.setdefault(_key, None)
             # Handle weather forecast uncertainty weather variables
             if (scenario['temperature_uncertainty'] and 'TDryBul' not in self.forecast_names) or \
                     (scenario['solar_uncertainty'] and 'HGloHor' not in self.forecast_names):

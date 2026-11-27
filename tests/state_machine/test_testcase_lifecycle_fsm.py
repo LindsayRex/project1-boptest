@@ -291,3 +291,18 @@ class LifecycleStateMachine(ObservableStateMachine):
 
 
 TestTestCaseLifecycleFSM = LifecycleStateMachine.TestCase
+
+
+def test_set_scenario_accepts_partial_dicts_and_rejects_non_dicts() -> None:
+    """Direct Python TestCase.set_scenario() MUST default omitted keys rather than raising KeyError."""
+    fsm = LifecycleStateMachine()
+    st, msg, pl = fsm.tc.set_scenario({"electricity_price": "dynamic"})
+    assert st == 200, msg
+    assert pl["electricity_price"] == "dynamic"
+    assert fsm.tc.scenario["electricity_price"] == "dynamic"
+    assert fsm.tc.scenario["temperature_uncertainty"] is None
+    assert fsm.tc.scenario["solar_uncertainty"] is None
+    assert fsm.tc.scenario["seed"] is None
+
+    st_bad, _msg_bad, _pl_bad = fsm.tc.set_scenario("not_a_dict")  # type: ignore[arg-type]
+    assert st_bad == 400

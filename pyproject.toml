@@ -26,6 +26,21 @@
 #        https://github.com/allure-framework/allure2/releases
 #        Usage:   `allure serve outputs/allure-results`
 #                 `allure generate outputs/allure-results -o outputs/allure-report --clean`
+#
+#   4. Spawn of EnergyPlus (required ONLY to simulate Spawn-coupled FMUs such
+#      as `multizone_office_complex_air`; NOT a Python package):
+#        Version pinned in `service/worker/Dockerfile`:
+#          `SPAWN_VERSION=light-0.4.3-7048a72798`
+#          https://spawn.s3.amazonaws.com/builds/Spawn-light-0.4.3-7048a72798-Linux.tar.gz
+#        Expose `Spawn-light-0.4.3-7048a72798-Linux/bin` on both `PATH` and
+#        `SPAWNPATH`; otherwise FMI initialization fails at t=0 with
+#        `Failed to find spawn executable in Buildings Library installation`.
+#
+#   5. Legacy Fortran runtime `libgfortran.so.4` (required ONLY when executing
+#      Ubuntu 18.04/20.04 compiled Modelica FMUs on Ubuntu 22.04/24.04 hosts
+#      that ship `libgfortran.so.5`):
+#        Provided inside Conda `pyfmi3/lib/libgfortran.so.4`. Ensure
+#        `LD_LIBRARY_PATH` includes `<conda-env>/lib` before calling `load_fmu`.
 # ─────────────────────────────────────────────────────────────────────────────
 
 [project]
