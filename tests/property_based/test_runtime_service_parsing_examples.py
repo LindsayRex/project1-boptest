@@ -200,7 +200,9 @@ def test_data_manager_zip_save_load_roundtrip_and_metadata(tmp_path: Path) -> No
 
 @pytest.mark.parsing
 @pytest.mark.regression
-@story("parsing/simulate.py and parsing/parser.py runtime overwrite, Dymola XML, and wrapper generation")
+@story(
+    "parsing/simulate.py and parsing/parser.py runtime overwrite, Dymola XML, and wrapper generation"
+)
 @severity(Severity.NORMAL)
 def test_parsing_simulate_and_parser_runtime(tmp_path: Path, monkeypatch) -> None:
     """Execute simulate(), overwrite_set/act, get_parameter_dymola, get_signal_types_dymola, write_wrapper."""
@@ -287,11 +289,15 @@ def test_parsing_simulate_and_parser_runtime(tmp_path: Path, monkeypatch) -> Non
     assert fmu_out.endswith("wrapped.fmu")
     assert wrapped_mo == "wrapped.mo"
     mo_text = (tmp_path / "wrapped.mo").read_text(encoding="utf-8")
-    assert "con_oveTSet_u" in mo_text and "con_oveTSet_activate" in mo_text and "zon_reaT_y" in mo_text
+    assert (
+        "con_oveTSet_u" in mo_text and "con_oveTSet_activate" in mo_text and "zon_reaT_y" in mo_text
+    )
 
 
 @pytest.mark.examples
-@story("Example Controller wrapper, CustomKPI calculators, and interface.control_test execute cleanly")
+@story(
+    "Example Controller wrapper, CustomKPI calculators, and interface.control_test execute cleanly"
+)
 @severity(Severity.NORMAL)
 def test_examples_controller_custom_kpi_and_interface_runtime(tmp_path: Path, monkeypatch) -> None:
     """Exercise Controller, CustomKPI/MovingAverage/Deviation, and interface.control_test."""
@@ -352,7 +358,9 @@ def test_examples_controller_custom_kpi_and_interface_runtime(tmp_path: Path, mo
         if url.endswith("/select"):
             return _FakeResp(200, {"testid": "tid-1"})
         step_i["n"] += 1
-        return _FakeResp(200, {"payload": {"time": step_i["n"] * 300.0, "TRooAir_y": 294.15, "PHea_y": 100.0}})
+        return _FakeResp(
+            200, {"payload": {"time": step_i["n"] * 300.0, "TRooAir_y": 294.15, "PHea_y": 100.0}}
+        )
 
     def _fake_get(url, **_kw):
         if "/name/" in url:

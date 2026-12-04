@@ -135,7 +135,11 @@ def _make_stub_testcase():
     tc.data_manager = _StubFmuDataManager()
     tc.forecaster = MagicMock()
     tc.forecaster.get_forecast.return_value = {"time": [0.0, 3600.0], "TDryBul": [285.0, 286.0]}
-    tc.y = {"time": array.array("d", []), "tz_y": array.array("d", []), "pe_y": array.array("d", [])}
+    tc.y = {
+        "time": array.array("d", []),
+        "tz_y": array.array("d", []),
+        "pe_y": array.array("d", []),
+    }
     tc.y_store = {k: array.array("d", []) for k in tc.y}
     tc.u = {
         "time": array.array("d", []),
@@ -163,7 +167,9 @@ def _make_stub_testcase():
     return tc
 
 
-@story("Arbitrary TestCase initialize/step/advance/results/kpi/scenario sequences preserve safety & never HTTP-500")
+@story(
+    "Arbitrary TestCase initialize/step/advance/results/kpi/scenario sequences preserve safety & never HTTP-500"
+)
 @severity(Severity.BLOCKER)
 class LifecycleStateMachine(ObservableStateMachine):
     """Fuzzes arbitrary sequences of TestCase API operations including adversarial NaN/Inf/bounds."""
@@ -250,7 +256,11 @@ class LifecycleStateMachine(ObservableStateMachine):
                 "seed": seed,
             }
         )
-        if price == "invalid_tariff" or isinstance(seed, bool) or (isinstance(seed, int) and seed < 0):
+        if (
+            price == "invalid_tariff"
+            or isinstance(seed, bool)
+            or (isinstance(seed, int) and seed < 0)
+        ):
             assert status == 400
         else:
             assert status == 200
@@ -264,7 +274,12 @@ class LifecycleStateMachine(ObservableStateMachine):
     )
     def query_forecast_validation(self, horizon: float, interval: float) -> None:
         status, _msg, _pl = self.tc.get_forecast(["TDryBul"], horizon=horizon, interval=interval)
-        if not math.isfinite(horizon) or horizon < 0 or not math.isfinite(interval) or interval <= 0:
+        if (
+            not math.isfinite(horizon)
+            or horizon < 0
+            or not math.isfinite(interval)
+            or interval <= 0
+        ):
             assert status == 400
         else:
             assert status == 200

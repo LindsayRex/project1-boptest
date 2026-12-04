@@ -75,7 +75,17 @@ def test_example_supervisory_and_baseline_controllers_valid_bounds(t_s: float) -
 def test_all_repo_python_files_parse_cleanly_in_python3() -> None:
     """Every non-test Python file across examples/, baselines/, bacnet/, testcases/ must parse cleanly."""
     targets = []
-    for folder in ("examples", "baselines", "bacnet", "testcases", "kpis", "forecast", "data", "parsing", "service"):
+    for folder in (
+        "examples",
+        "baselines",
+        "bacnet",
+        "testcases",
+        "kpis",
+        "forecast",
+        "data",
+        "parsing",
+        "service",
+    ):
         targets.extend((REPO_ROOT / folder).rglob("*.py"))
     targets.append(REPO_ROOT / "testcase.py")
     assert len(targets) >= 80

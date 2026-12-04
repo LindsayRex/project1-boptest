@@ -41,7 +41,11 @@ def _load_parser_module():
 
 @given(
     parts=st.lists(
-        st.text(alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", min_size=1, max_size=8),
+        st.text(
+            alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+            min_size=1,
+            max_size=8,
+        ),
         min_size=1,
         max_size=4,
     ),

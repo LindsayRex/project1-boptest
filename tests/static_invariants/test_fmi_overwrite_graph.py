@@ -9,6 +9,8 @@ Invariant (Pre-Overwrite Bypass Rule):
 
 from __future__ import annotations
 
+import os
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import defaultdict
@@ -20,7 +22,19 @@ import pytest
 from tests.support.allure_helpers import Severity, attach_json, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ALL_FMUS = sorted((REPO_ROOT / "testcases").glob("*/models/wrapped.fmu"))
+# Further test case roots (os.pathsep separated), e.g. a checkout holding additional compiled FMUs.
+EXTRA_ROOTS = [
+    Path(p) for p in os.environ.get("BOPTEST_EXTRA_TESTCASES", "").split(os.pathsep) if p
+]
+ALL_FMUS = sorted(
+    {
+        fmu.parents[1].name: fmu
+        for root in [*reversed(EXTRA_ROOTS), REPO_ROOT / "testcases"]
+        for fmu in root.glob("*/models/wrapped.fmu")
+    }.values()
+)
+# Input connectors of a consumer block: u, u1, u[2], u_s, uSet, TRoo_in, ... (not a closed list of names).
+INPUT_LEAF = re.compile(r"^(u\d*|u_\w+|u[A-Z]\w*|\w+_in)(\[\d+\])*$")
 
 pytestmark = [
     pytest.mark.static_invariant,
@@ -39,6 +53,7 @@ pytestmark = [
 #   (supply water temperature reset curve has its own independent override `oveTSetSup_u`).
 KNOWN_MULTI_OVERRIDE_CASCADES: dict[str, set[str]] = {
     "multizone_office_simple_air": {"mod.hvac.conEco.invSig.u"},
+    "multizone_office_simple_air-retrofit": {"mod.hvac.conEco.invSig.u"},
     "multizone_residential_hydronic": {"mod.heaCha.TRoo_in"},
 }
 
@@ -79,6 +94,8 @@ def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, Any]], list[s
             continue
         vr_u = name_to_vr[u_key]
         peers = vr_to_names[vr_u]
+        # Overwrite blocks whose default input is this very signal.
+        fed_overwrites = [o for o in all_ove_set if name_to_vr.get(f"{o}.u") == vr_u]
 
         # Collect upstream generator parent prefixes (non-overwrite blocks producing .y).
         gen_parents: set[str] = set()
@@ -99,22 +116,12 @@ def inspect_fmu_overwrites(fmu_path: Path) -> tuple[list[dict[str, Any]], list[s
             # Skip internal anti-windup / limiter feedback inside the upstream PID generator.
             if any(k in peer for k in (".addSat.", ".antWinErr.", ".lim.", ".limiter.")):
                 continue
-            leaf = peer.split(".")[-1]
-            is_input_leaf = leaf in (
-                "u",
-                "u1",
-                "u2",
-                "u3",
-                "u_s",
-                "u_m",
-                "u_in",
-                "uIn",
-                "TRoo_in",
-                "T_in",
-            ) or leaf.startswith(("u[", "u1[", "u2[", "u3["))
-            if not is_input_leaf:
+            if "." not in peer or not INPUT_LEAF.match(peer.split(".")[-1]):
                 continue
             peer_parent = peer.rsplit(".", 1)[0]
+            # Skip the connector of an enclosing block that merely passes the signal into an overwrite.
+            if any(o.startswith(peer_parent + ".") for o in fed_overwrites):
+                continue
             if peer_parent in gen_parents:
                 continue
             # Skip if this signal is itself the output of an *upstream* overwrite block cascading down.

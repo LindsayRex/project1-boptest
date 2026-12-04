@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import math
 import os
 import shutil
@@ -10,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fmu_behavioral._isolation import run_fmu_test_in_subprocess
 from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -48,11 +50,19 @@ def _open_isolated_testcase(fmu_path: Path):
 
 
 @pytest.mark.slow
-@story("All KPI power outputs stay non-negative & finite under midpoint active overrides across all 12 compiled FMUs")
+@story(
+    "All KPI power outputs stay non-negative & finite under midpoint active overrides across all 12 compiled FMUs"
+)
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_fmu_power_nonnegative_and_kpis_finite_under_midpoint_override(fmu_path: Path) -> None:
-    """Every KPI power signal must remain >= -1e-6 W and finite under midpoint active control."""
+    """Every KPI power signal must remain >= -1e-3 W and finite under midpoint active control."""
+    if run_fmu_test_in_subprocess(
+        "tests.fmu_behavioral.test_energy_and_bounds",
+        "test_fmu_power_nonnegative_and_kpis_finite_under_midpoint_override",
+        fmu_path,
+    ):
+        return
     tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
     try:
         st_init, msg_init, _ = tc.initialize(start_time=20 * 86400, warmup_period=3600)
@@ -89,4 +99,6 @@ def test_fmu_power_nonnegative_and_kpis_finite_under_midpoint_override(fmu_path:
                 assert math.isfinite(float(kpis[k])) and float(kpis[k]) >= -1e-9
     finally:
         os.chdir(prev_cwd)
+        del tc
+        gc.collect()
         shutil.rmtree(tmp, ignore_errors=True)

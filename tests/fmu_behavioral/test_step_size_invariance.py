@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import math
 import os
 import shutil
@@ -55,11 +56,13 @@ def test_bestest_air_baseline_kpis_invariant_to_step_size() -> None:
             results[step_s] = kpi
         finally:
             os.chdir(prev_cwd)
+            tc = None
+            gc.collect()
             shutil.rmtree(tmp, ignore_errors=True)
 
     ref = results[900]
     for step_s in (300, 3600):
         for k in ("ener_tot", "emis_tot", "tdis_tot"):
-            assert math.isclose(float(results[step_s][k]), float(ref[k]), rel_tol=2e-2, abs_tol=1e-3), (
-                f"Step-size drift on {k}: step={step_s}s got {results[step_s][k]} vs 900s {ref[k]}"
-            )
+            assert math.isclose(
+                float(results[step_s][k]), float(ref[k]), rel_tol=2e-2, abs_tol=1e-3
+            ), f"Step-size drift on {k}: step={step_s}s got {results[step_s][k]} vs 900s {ref[k]}"

@@ -53,7 +53,11 @@ class _FakeDataManager:
         out: dict[str, list[float]] = {"time": idx.tolist()}
         cols = variables if variables is not None else list(self._df.columns)
         for col in cols:
-            vals = np.interp(idx % 86400.0, self._df.index.to_numpy(dtype=float), self._df[col].to_numpy(dtype=float))
+            vals = np.interp(
+                idx % 86400.0,
+                self._df.index.to_numpy(dtype=float),
+                self._df[col].to_numpy(dtype=float),
+            )
             out[col] = vals.tolist()
         return out
 
@@ -72,7 +76,9 @@ class _FakeForecastCase:
 
 
 @pytest.mark.regression
-@story("Seeded forecasts are deterministic, perturb ground truth, and never pollute global RNG (kills PY-06)")
+@story(
+    "Seeded forecasts are deterministic, perturb ground truth, and never pollute global RNG (kills PY-06)"
+)
 @severity(Severity.CRITICAL)
 @given(
     seed=st.integers(min_value=0, max_value=100_000),
@@ -126,7 +132,8 @@ def test_forecaster_does_not_pollute_global_numpy_rng_and_is_reproducible(
     assert all(math.isfinite(v) and v >= 0.0 for v in res1["HGloHor"])
     # Uncertain forecasts MUST genuinely differ from deterministic ground truth
     assert any(
-        not math.isclose(a, b, abs_tol=1e-12) for a, b in zip(res1["TDryBul"], det["TDryBul"], strict=True)
+        not math.isclose(a, b, abs_tol=1e-12)
+        for a, b in zip(res1["TDryBul"], det["TDryBul"], strict=True)
     ), "Temperature uncertainty had zero effect!"
     # Daytime solar (> 0) must be perturbed while nighttime zeros stay exactly 0.0
     daytime_pairs = [
@@ -140,7 +147,9 @@ def test_forecaster_does_not_pollute_global_numpy_rng_and_is_reproducible(
 
 
 @pytest.mark.regression
-@story("First uncertain forecast call sets update_error=True and caches identically on repeat window (kills PY-05)")
+@story(
+    "First uncertain forecast call sets update_error=True and caches identically on repeat window (kills PY-05)"
+)
 @severity(Severity.CRITICAL)
 def test_forecaster_first_call_sets_update_error_cleanly_even_with_preexisting_state() -> None:
     """First call sets update_error=True; repeat same window reuses cache; shifted window refreshes (PY-05)."""
@@ -221,9 +230,7 @@ def test_mean_filter_rejects_even_window() -> None:
     hp=st.integers(min_value=3, max_value=36),
     level=st.sampled_from(["low", "medium", "high"]),
 )
-def test_ar1_error_generators_match_golden_ruler_recurrence(
-    seed: int, hp: int, level: str
-) -> None:
+def test_ar1_error_generators_match_golden_ruler_recurrence(seed: int, hp: int, level: str) -> None:
     """AR(1) temperature & solar error generators MUST match independent step-by-step recurrence."""
     params = json.loads(UNCERTAINTY_JSON.read_text(encoding="utf-8"))
     t_p = params["temperature"][level]
@@ -238,7 +245,13 @@ def test_ar1_error_generators_match_golden_ruler_recurrence(
     assert got_t[0] != 0.0
 
     got_s = predict_solar_error_AR1(
-        hp, s_p["ag0"], s_p["bg0"], s_p["phi"], s_p["ag"], s_p["bg"], rng=np.random.default_rng(seed)
+        hp,
+        s_p["ag0"],
+        s_p["bg0"],
+        s_p["phi"],
+        s_p["ag"],
+        s_p["bg"],
+        rng=np.random.default_rng(seed),
     )
     ref_s = ar1_solar_ref(hp, s_p["ag0"], s_p["bg0"], s_p["phi"], s_p["ag"], s_p["bg"], seed=seed)
     assert got_s.shape == (hp,) and np.all(np.isfinite(got_s))
@@ -246,7 +259,9 @@ def test_ar1_error_generators_match_golden_ruler_recurrence(
     assert got_s[0] != 0.0
 
 
-@story("Forecaster resolves default uncertainty params even when invoked from an isolated working directory")
+@story(
+    "Forecaster resolves default uncertainty params even when invoked from an isolated working directory"
+)
 @severity(Severity.CRITICAL)
 def test_forecaster_loads_default_params_from_isolated_cwd(tmp_path, monkeypatch) -> None:
     """Running TestCase/Forecaster in a per-worker tmpdir MUST NOT require CWD symlinks."""

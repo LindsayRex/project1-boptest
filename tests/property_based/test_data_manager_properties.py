@@ -50,7 +50,9 @@ _YEARLY_DF = _make_yearly_df(3600)
 @given(
     start_s=st.one_of(
         st.integers(min_value=0, max_value=int(SECONDS_PER_YEAR) - 49 * 3600),
-        st.integers(min_value=int(SECONDS_PER_YEAR) - 47 * 3600, max_value=int(SECONDS_PER_YEAR) + 86400),
+        st.integers(
+            min_value=int(SECONDS_PER_YEAR) - 47 * 3600, max_value=int(SECONDS_PER_YEAR) + 86400
+        ),
     ),
     horizon_h=st.integers(min_value=1, max_value=48),
     interval_s=st.sampled_from([900, 1800, 3600]),
@@ -151,5 +153,7 @@ def test_interp0_handles_non_monotone_queries(x: list[float]) -> None:
     xp = np.array([0.0, 10.0, 20.0, 30.0, 40.0])
     yp = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     got = dm.interp0(np.asarray(x), xp, yp)
-    expected = np.array([yp[int(np.clip(np.searchsorted(xp, xi, side="right") - 1, 0, len(xp) - 1))] for xi in x])
+    expected = np.array(
+        [yp[int(np.clip(np.searchsorted(xp, xi, side="right") - 1, 0, len(xp) - 1))] for xi in x]
+    )
     assert np.array_equal(got, expected)

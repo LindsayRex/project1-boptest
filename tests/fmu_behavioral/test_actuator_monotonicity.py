@@ -6,6 +6,7 @@ cooling override firing the fan/heating coil instead of cooling during pre-cooli
 
 from __future__ import annotations
 
+import gc
 import os
 import shutil
 import tempfile
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fmu_behavioral._isolation import run_fmu_test_in_subprocess
 from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -103,11 +105,13 @@ def test_bestest_air_precooling_before_occupancy_engages_cooling_not_heating() -
             f"Cooling coil failed to engage ({max(p_coo_samples):.1f} W) during unoccupied pre-cooling"
         )
         assert min(tz_samples) < min(tz0 - 0.5, 293.8), (
-            f"Zone temp failed to pre-cool below 20.65 C (tz0={tz0-273.15:.2f} C, "
-            f"min_tz={min(tz_samples)-273.15:.2f} C); coil locked to heaTem=21 C!"
+            f"Zone temp failed to pre-cool below 20.65 C (tz0={tz0 - 273.15:.2f} C, "
+            f"min_tz={min(tz_samples) - 273.15:.2f} C); coil locked to heaTem=21 C!"
         )
     finally:
         os.chdir(prev_cwd)
+        del tc
+        gc.collect()
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -134,13 +138,15 @@ def test_bestest_air_precooling_below_21c_never_triggers_gas_boiler() -> None:
         st, msg, y = tc.advance(u)
         assert st == 200, msg
         assert float(y["fcu_reaPHea_y"]) < 1.0, (
-            f"Cooling override fired GAS HEATING ({y['fcu_reaPHea_y']:.1f} W) at tz0={tz0-273.15:.2f} C!"
+            f"Cooling override fired GAS HEATING ({y['fcu_reaPHea_y']:.1f} W) at tz0={tz0 - 273.15:.2f} C!"
         )
         assert float(y["fcu_reaPCoo_y"]) > 10.0, (
             f"Cooling override failed to produce cooling ({y['fcu_reaPCoo_y']:.1f} W)!"
         )
     finally:
         os.chdir(prev_cwd)
+        del tc
+        gc.collect()
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -159,7 +165,9 @@ def _select_monotonic_thermal_overrides(tc) -> tuple[dict[str, float], dict[str,
     ]
     assert tz_y, f"No zone temperature outputs found in {tc.output_names[:10]}"
 
-    def _pair_bounds(keys: list[str], lo_target: float, hi_target: float) -> tuple[dict[str, float], dict[str, float]]:
+    def _pair_bounds(
+        keys: list[str], lo_target: float, hi_target: float
+    ) -> tuple[dict[str, float], dict[str, float]]:
         u_lo: dict[str, float] = {}
         u_hi: dict[str, float] = {}
         for k in keys:
@@ -217,17 +225,27 @@ def _select_monotonic_thermal_overrides(tc) -> tuple[dict[str, float], dict[str,
         and ("tsupahu" in k.lower() or "tsupemihea" in k.lower() or "tprohea" in k.lower())
         and "coo" not in k.lower()
     ]
-    assert hyd_sup, f"Unmapped FMU thermal inputs: {[k for k in tc.input_names if k.endswith('_u')][:15]}"
+    assert hyd_sup, (
+        f"Unmapped FMU thermal inputs: {[k for k in tc.input_names if k.endswith('_u')][:15]}"
+    )
     u_lo, u_hi = _pair_bounds(hyd_sup, 293.15, 318.15)
     return u_lo, u_hi, tz_y
 
 
 @pytest.mark.slow
-@story("Raising thermal override warms >= lowering override across ALL 12 compiled BOPTEST FMUs (0 skips)")
+@story(
+    "Raising thermal override warms >= lowering override across ALL 12 compiled BOPTEST FMUs (0 skips)"
+)
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_all_fmus_supervisory_heating_cooling_directionality(fmu_path: Path) -> None:
     """On EVERY compiled BOPTEST FMU (zero skips), raising thermal command warms >= lowering it."""
+    if run_fmu_test_in_subprocess(
+        "tests.fmu_behavioral.test_actuator_monotonicity",
+        "test_all_fmus_supervisory_heating_cooling_directionality",
+        fmu_path,
+    ):
+        return
     tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
     try:
         u_low, u_hi, tz_y = _select_monotonic_thermal_overrides(tc)
@@ -257,4 +275,6 @@ def test_all_fmus_supervisory_heating_cooling_directionality(fmu_path: Path) -> 
         )
     finally:
         os.chdir(prev_cwd)
+        del tc
+        gc.collect()
         shutil.rmtree(tmp, ignore_errors=True)

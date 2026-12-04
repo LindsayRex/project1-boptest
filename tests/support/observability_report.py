@@ -154,9 +154,7 @@ def _group_by_test(
 
 def _event_family(label: str, payload: object) -> tuple[str, str]:
     match = _LABEL_SEP.search(label)
-    family, rest = (
-        (label[: match.start()], label[match.end() :]) if match else (label, "")
-    )
+    family, rest = (label[: match.start()], label[match.end() :]) if match else (label, "")
     pay = str(payload) if payload not in ("", None) else ""
     value = f"{rest}|{pay}" if rest and pay else (rest or pay)
     return family, value
@@ -191,7 +189,9 @@ def _rule_tally(cases: list[dict[str, Any]]) -> tuple[list[str], Counter[str], l
 def _fmt_stats(vals: list[float]) -> str:
     if not vals:
         return "-"
-    return f"min={min(vals):.4g} mean={statistics.fmean(vals):.4g} max={max(vals):.4g} n={len(vals)}"
+    return (
+        f"min={min(vals):.4g} mean={statistics.fmean(vals):.4g} max={max(vals):.4g} n={len(vals)}"
+    )
 
 
 def summarize(
@@ -298,7 +298,9 @@ def render_report(
             for rname, count in sorted(fired_rules.items(), key=lambda kv: (-kv[1], kv[0])):
                 lines.append(f"    rule[{rname}]: fired in {count} cases")
             if never_fired:
-                lines.append(f"  WARNING NEVER FIRED ({len(never_fired)}): {', '.join(never_fired)}")
+                lines.append(
+                    f"  WARNING NEVER FIRED ({len(never_fired)}): {', '.join(never_fired)}"
+                )
 
     lines.append("")
     lines.append("=" * 78)
@@ -320,7 +322,9 @@ def render_report(
     total_passed = sum(s.passed for s in summaries)
     total_gave_up_gen = sum(s.gave_up_generate for s in summaries)
     declared_q = [s.q for s in summaries if s.q is not None]
-    q_str = f", regime_universes={len(declared_q)} (min_q={min(declared_q):.3f})" if declared_q else ""
+    q_str = (
+        f", regime_universes={len(declared_q)} (min_q={min(declared_q):.3f})" if declared_q else ""
+    )
 
     lines.append("")
     lines.append("=" * 78)

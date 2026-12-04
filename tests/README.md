@@ -1,7 +1,7 @@
 # BOPTEST Scientific Verification Pyramid (`tests/`)
 
 > **Why this folder exists alongside `testing/`:**
-> Legacy `testing/` is intentionally left **untouched** so upstream IBPSA CI jobs and historical reference checks remain 100% intact and before-vs-after verification strength can be measured objectively.
+> Legacy `testing/` is intentionally left **untouched** so before-vs-after verification strength can be measured objectively against upstream references. Note that fixing the 15-minute peak-demand formula (`PY-02`/`F-06`), fixing the stale forecast-error cache (`F-13`), and fixing the off-by-one moving average in `examples/python/custom_kpi/custom_kpis_example.py` (`F-07`) intentionally shift those specific legacy CSV references relative to upstream (while all non-peak KPI checks and the `low` seeded uncertain-forecast stream match upstream bit-for-bit).
 >
 > `tests/` introduces a modular, mathematically rigorous verification pyramid — **mathematics proving the mathematical behaviour of the code** — with switchable pytest markers, independent reference oracles, Hypothesis observability census reporting, Google-method diff-local mutation testing, and holistic Allure reporting.
 

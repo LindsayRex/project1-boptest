@@ -44,9 +44,13 @@ pytestmark = [
 
 @pytest.mark.data
 @pytest.mark.regression
-@story("Data_Generator generates prices, emissions, occupancy, gains, and correct UpperCO2 polarity")
+@story(
+    "Data_Generator generates prices, emissions, occupancy, gains, and correct UpperCO2 polarity"
+)
 @severity(Severity.CRITICAL)
-def test_data_generator_full_pipeline_and_co2_polarity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_data_generator_full_pipeline_and_co2_polarity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Exercise Data_Generator end-to-end: resolution-safe time, default occ_num, and UpperCO2 polarity."""
     pymod: Any = types.ModuleType("pymodelica")
     pymod.compile_fmu = MagicMock()
@@ -74,7 +78,13 @@ def test_data_generator_full_pipeline_and_co2_polarity(tmp_path: Path, monkeypat
 
     # Full generate_data() must succeed without missing occ_num TypeError
     gen.generate_data()
-    for fname in ("prices.csv", "emissions.csv", "occupancy.csv", "internalGains.csv", "setpoints.csv"):
+    for fname in (
+        "prices.csv",
+        "emissions.csv",
+        "occupancy.csv",
+        "internalGains.csv",
+        "setpoints.csv",
+    ):
         assert (res_dir / fname).exists(), f"Missing generated file {fname}"
 
     # Verify UpperCO2 polarity with distinct occupied vs unoccupied limits:
@@ -96,7 +106,9 @@ def test_data_generator_full_pipeline_and_co2_polarity(tmp_path: Path, monkeypat
 @pytest.mark.data
 @story("get_html_IO.py generates complete HTML documentation and cleanly stops testcase")
 @severity(Severity.NORMAL)
-def test_get_html_io_generates_html_and_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_html_io_generates_html_and_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Execute data/get_html_IO.py run() against mocked BOPTEST REST endpoints."""
     import data.get_html_IO as html_mod
 
@@ -117,13 +129,35 @@ def test_get_html_io_generates_html_and_stops(tmp_path: Path, monkeypatch: pytes
                 200,
                 {
                     "payload": {
-                        "oveHea_u": {"Unit": "K", "Minimum": 288.15, "Maximum": 303.15, "Description": "Hea"},
-                        "oveHea_activate": {"Unit": "1", "Minimum": 0, "Maximum": 1, "Description": "Act"},
+                        "oveHea_u": {
+                            "Unit": "K",
+                            "Minimum": 288.15,
+                            "Maximum": 303.15,
+                            "Description": "Hea",
+                        },
+                        "oveHea_activate": {
+                            "Unit": "1",
+                            "Minimum": 0,
+                            "Maximum": 1,
+                            "Description": "Act",
+                        },
                     }
                 },
             )
         if "/measurements/" in url:
-            return _Resp(200, {"payload": {"reaTZon_y": {"Unit": "K", "Minimum": None, "Maximum": None, "Description": "Zone T"}}})
+            return _Resp(
+                200,
+                {
+                    "payload": {
+                        "reaTZon_y": {
+                            "Unit": "K",
+                            "Minimum": None,
+                            "Maximum": None,
+                            "Description": "Zone T",
+                        }
+                    }
+                },
+            )
         if "/forecast_points/" in url:
             return _Resp(200, {"payload": {"TDryBul": {"Unit": "K", "Description": "Dry bulb"}}})
         raise AssertionError(url)
@@ -138,13 +172,20 @@ def test_get_html_io_generates_html_and_stops(tmp_path: Path, monkeypatch: pytes
 
     html_mod.run("bestest_air")
     html = (tmp_path / "inputs_measurements_forecasts.html").read_text(encoding="utf-8")
-    assert "oveHea_u" in html and "oveHea_activate" in html and "reaTZon_y" in html and "TDryBul" in html
+    assert (
+        "oveHea_u" in html
+        and "oveHea_activate" in html
+        and "reaTZon_y" in html
+        and "TDryBul" in html
+    )
     assert len(stopped) == 1 and "tid-html" in stopped[0]
 
 
 @pytest.mark.data
 @pytest.mark.regression
-@story("simulate_skip_API.py filters only non-_y/_u model paths (kills PY-07 De Morgan bug) and writes simulation.csv")
+@story(
+    "simulate_skip_API.py filters only non-_y/_u model paths (kills PY-07 De Morgan bug) and writes simulation.csv"
+)
 @severity(Severity.NORMAL)
 def test_simulate_skip_api_demorgan_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Exercise data/simulate_skip_API.py verifying De Morgan filter logic and CSV output."""
@@ -158,7 +199,9 @@ def test_simulate_skip_api_demorgan_guard(tmp_path: Path, monkeypatch: pytest.Mo
         def initialize(self, start_time: float, warmup_period: float) -> None:
             return None
 
-        def _TestCase__simulation(self, start_time: float, end_time: float) -> dict[str, list[float]]:
+        def _TestCase__simulation(
+            self, start_time: float, end_time: float
+        ) -> dict[str, list[float]]:
             return {
                 "time": [float(start_time), float(start_time + 1800), float(end_time)],
                 "reaTZon_y": [294.0, 294.5, 295.0],
@@ -187,9 +230,13 @@ def test_simulate_skip_api_demorgan_guard(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 @pytest.mark.data
-@story("find_days.py selects exact peak/typical heating, cooling, and mix days over 365-day load profiles")
+@story(
+    "find_days.py selects exact peak/typical heating, cooling, and mix days over 365-day load profiles"
+)
 @severity(Severity.NORMAL)
-def test_find_days_full_year_selection_peak_typical_and_mix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_find_days_full_year_selection_peak_typical_and_mix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Exercise data/find_days.py end-to-end across heating, cooling, and mixed shoulder seasons."""
     import data.find_days as fd_mod
 
@@ -197,8 +244,12 @@ def test_find_days_full_year_selection_peak_typical_and_mix(tmp_path: Path, monk
     hours = np.arange(0, 365 * 24, 1, dtype=float)
     days_idx = hours / 24.0
     # Heating peaks at day 40 (winter), cooling peaks at day 200 (summer), shoulder overlap at day 120
-    heat = 2000.0 * np.exp(-0.5 * ((days_idx - 40.0) / 18.0) ** 2) + 800.0 * np.exp(-0.5 * ((days_idx - 120.0) / 5.0) ** 2)
-    cool = 2500.0 * np.exp(-0.5 * ((days_idx - 200.0) / 18.0) ** 2) + 800.0 * np.exp(-0.5 * ((days_idx - 120.0) / 5.0) ** 2)
+    heat = 2000.0 * np.exp(-0.5 * ((days_idx - 40.0) / 18.0) ** 2) + 800.0 * np.exp(
+        -0.5 * ((days_idx - 120.0) / 5.0) ** 2
+    )
+    cool = 2500.0 * np.exp(-0.5 * ((days_idx - 200.0) / 18.0) ** 2) + 800.0 * np.exp(
+        -0.5 * ((days_idx - 120.0) / 5.0) ** 2
+    )
 
     df_year = pd.DataFrame({"Time": hours * 3600.0, "PHea": heat, "PCoo": cool})
     csv_path = tmp_path / "year_loads.csv"
@@ -220,7 +271,9 @@ def test_find_days_full_year_selection_peak_typical_and_mix(tmp_path: Path, monk
 
 
 @pytest.mark.bacnet
-@story("bacnet/create_ttl.py generates valid Brick TTL objects and rejects malformed point suffixes")
+@story(
+    "bacnet/create_ttl.py generates valid Brick TTL objects and rejects malformed point suffixes"
+)
 @severity(Severity.NORMAL)
 def test_bacnet_create_ttl_and_proxy_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute bacnet/create_ttl.py end-to-end and verify generated Brick/BACnet TTL."""
@@ -240,7 +293,9 @@ def test_bacnet_create_ttl_and_proxy_main(tmp_path: Path, monkeypatch: pytest.Mo
         if "/measurements/" in url:
             return _Resp({"payload": {"reaTZon_y": {"Unit": "K"}}})
         if "/inputs/" in url:
-            return _Resp({"payload": {"oveTSet_u": {"Unit": "K"}, "oveTSet_activate": {"Unit": "1"}}})
+            return _Resp(
+                {"payload": {"oveTSet_u": {"Unit": "K"}, "oveTSet_activate": {"Unit": "1"}}}
+            )
         raise AssertionError(url)
 
     monkeypatch.setattr(req_mod, "get", _fake_get)
@@ -255,7 +310,13 @@ def test_bacnet_create_ttl_and_proxy_main(tmp_path: Path, monkeypatch: pytest.Mo
     assert "bldg:reaTZon_y" in ttl and "bldg:oveTSet_u" in ttl and "bldg:advance" in ttl
 
     # Invalid suffix must raise ValueError
-    monkeypatch.setattr(req_mod, "get", lambda u, **_kw: _Resp({"payload": {"bad_suffix": {}}} if "/measurements/" in u else {"payload": {}}))
+    monkeypatch.setattr(
+        req_mod,
+        "get",
+        lambda u, **_kw: _Resp(
+            {"payload": {"bad_suffix": {}}} if "/measurements/" in u else {"payload": {}}
+        ),
+    )
     with pytest.raises(ValueError, match="not a valid point"):
         runpy.run_path(str(REPO_ROOT / "bacnet" / "create_ttl.py"), run_name="__test__")
 
@@ -263,7 +324,9 @@ def test_bacnet_create_ttl_and_proxy_main(tmp_path: Path, monkeypatch: pytest.Mo
 @pytest.mark.parsing
 @story("parsing/parser.py parse_instances handles Dymola XML, JModelica, and missing XML sections")
 @severity(Severity.NORMAL)
-def test_parser_parse_instances_dymola_and_jmodelica(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parser_parse_instances_dymola_and_jmodelica(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Exercise parse_instances() for Dymola XML, malformed XML ValueError, and JModelica fallback."""
     fmu_ok = tmp_path / "ok.fmu"
     xml_ok = """<?xml version="1.0"?>
@@ -375,7 +438,9 @@ def test_custom_kpis_moving_average_matches_golden_ruler(samples: list[float], w
 
 
 @pytest.mark.examples
-@story("Example runner scripts testcase1, testcase1_scenario, testcase2, and testcase3 invoke interface cleanly")
+@story(
+    "Example runner scripts testcase1, testcase1_scenario, testcase2, and testcase3 invoke interface cleanly"
+)
 @severity(Severity.NORMAL)
 def test_example_testcase_runner_scripts(monkeypatch: pytest.MonkeyPatch) -> None:
     """Execute run() on all 4 example runner scripts against mocked interface.control_test."""
@@ -383,7 +448,9 @@ def test_example_testcase_runner_scripts(monkeypatch: pytest.MonkeyPatch) -> Non
 
     calls: list[dict[str, Any]] = []
 
-    def _fake_control_test(*args: Any, **kwargs: Any) -> tuple[dict[str, float], pd.DataFrame, dict[str, Any], pd.DataFrame]:
+    def _fake_control_test(
+        *args: Any, **kwargs: Any
+    ) -> tuple[dict[str, float], pd.DataFrame, dict[str, Any], pd.DataFrame]:
         calls.append({"args": args, "kwargs": kwargs})
         df = pd.DataFrame(
             {
@@ -423,7 +490,9 @@ def test_example_testcase_runner_scripts(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 @pytest.mark.service
-@story("Worker Job.process_messages dispatches, publishes responses, and handles InvalidRequestError cleanly")
+@story(
+    "Worker Job.process_messages dispatches, publishes responses, and handles InvalidRequestError cleanly"
+)
 @severity(Severity.NORMAL)
 def test_worker_job_process_messages_and_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
     """Exercise boptest_run_test Job.process_messages, initialize_message_handlers, and error responses."""

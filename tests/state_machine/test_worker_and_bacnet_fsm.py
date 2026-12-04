@@ -121,7 +121,11 @@ class WorkerJobDispatchStateMachine(ObservableStateMachine):
             "seed",
         }.issubset(called_arg.keys())
 
-    @rule(bad_method=st.text(min_size=1, max_size=12).filter(lambda s: s not in {"initialize", "set_scenario", "get_results", "get_kpis"}))
+    @rule(
+        bad_method=st.text(min_size=1, max_size=12).filter(
+            lambda s: s not in {"initialize", "set_scenario", "get_results", "get_kpis"}
+        )
+    )
     def unknown_method_raises_invalid_request(self, bad_method: str) -> None:
         try:
             self.job.call_message_handler(bad_method, {})

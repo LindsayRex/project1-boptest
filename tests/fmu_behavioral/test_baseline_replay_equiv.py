@@ -1,13 +1,15 @@
-"""Dynamic PyFMI baseline-replay equivalence law across all compiled BOPTEST FMUs.
+"""Dynamic PyFMI cold re-initialization determinism law across all compiled BOPTEST FMUs.
 
 Law:
-    Run 8 steps with activate=0 (native baseline), recording every control readback `_y`.
-    Re-initialize identically and replay those exact values with activate=1 on the first step
-    or constant-schedule points; verify outputs and KPIs stay consistent with zero NaNs/crashes.
+    Cold re-initialization with ``activate=0`` (native baseline) over 8 steps must reproduce
+    consistent finite KPIs within ``rel_tol=1e-6, abs_tol=1e-9`` across all 12 compiled FMUs.
+    (Active override delivery with ``activate=1`` is verified separately by
+    ``test_overrides_reach_the_model.py``.)
 """
 
 from __future__ import annotations
 
+import gc
 import math
 import os
 import shutil
@@ -16,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fmu_behavioral._isolation import run_fmu_test_in_subprocess
 from tests.support.allure_helpers import Severity, epic, feature, severity, story
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,11 +57,19 @@ def _open_isolated_testcase(fmu_path: Path):
 
 
 @pytest.mark.slow
-@story("Cold re-initialization with activate=0 reproduces identical finite KPIs across all 12 compiled FMUs")
+@story(
+    "Cold re-initialization with activate=0 reproduces identical finite KPIs across all 12 compiled FMUs"
+)
 @severity(Severity.CRITICAL)
 @pytest.mark.parametrize("fmu_path", ALL_FMUS, ids=lambda p: p.parents[1].name)
 def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Path) -> None:
-    """Cold re-initialization with activate=0 must reproduce identical KPIs bit-for-bit."""
+    """Cold re-initialization with activate=0 must reproduce consistent finite KPIs."""
+    if run_fmu_test_in_subprocess(
+        "tests.fmu_behavioral.test_baseline_replay_equiv",
+        "test_baseline_zero_activate_replay_is_deterministic_and_finite",
+        fmu_path,
+    ):
+        return
     tc, tmp, prev_cwd = _open_isolated_testcase(fmu_path)
     try:
         start_s = 15 * 86400
@@ -93,4 +104,6 @@ def test_baseline_zero_activate_replay_is_deterministic_and_finite(fmu_path: Pat
                 )
     finally:
         os.chdir(prev_cwd)
+        del tc
+        gc.collect()
         shutil.rmtree(tmp, ignore_errors=True)
