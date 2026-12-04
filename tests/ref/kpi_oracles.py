@@ -168,7 +168,9 @@ def time_weighted_bin_mean_peak_kw_per_m2_ref(
     best_k = None
     best_tot = -math.inf
     best_vec = None
-    for k in sorted(bin_int):
+    # Only completely covered bins are 15-minute intervals; partly covered ones count only if none is complete.
+    complete = [k for k in bin_int if bin_dur[k] >= bin_width_s * (1.0 - 1e-9)]
+    for k in sorted(complete or bin_int):
         avg_w = bin_int[k] / bin_dur[k]
         tot_kw_m2 = float(np.sum(avg_w)) / area_m2 / 1000.0
         if tot_kw_m2 > best_tot:

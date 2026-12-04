@@ -480,6 +480,13 @@ class KPI_Calculator(object):
                 bin_dur[b_off] += sub_dt
 
         valid = bin_dur > 0.0
+        # A bin that is only partly covered by the data (the test starts or the
+        # data ends inside the bin) is not a 15-minute interval: its average must
+        # not compete with the averages of complete bins.  Partly covered bins
+        # are only used as long as no complete bin exists.
+        complete = bin_dur >= bin_width_s * (1.0 - 1e-9)
+        if np.any(complete):
+            valid = complete
         avg_w = bin_int[:, valid] / bin_dur[valid]
         totals_kw_m2 = np.sum(avg_w, axis=0) / area / 1000.0
         best = int(np.argmax(totals_kw_m2))

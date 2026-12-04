@@ -136,7 +136,9 @@ def monotonic_time_and_series(draw, min_len: int = 4, max_len: int = 24):
 
 @pytest.mark.differential
 @pytest.mark.regression
-@story("Incremental vs one-shot energy, cost & emissions match exact SI oracles (kills PY-01, PY-10)")
+@story(
+    "Incremental vs one-shot energy, cost & emissions match exact SI oracles (kills PY-01, PY-10)"
+)
 @severity(Severity.BLOCKER)
 @given(
     data=monotonic_time_and_series(),
@@ -203,7 +205,11 @@ def test_kpi_energy_cost_emissions_exact_si_and_incremental_equals_oneshot(
     assert math.isclose(cal_one.get_emissions(), ref_emis, rel_tol=EXACT_RTOL, abs_tol=EXACT_ATOL)
 
     # 2) Incremental evaluation at every step (simulates RL reward / live telemetry polling)
-    y_inc: dict[str, list[float]] = {"time": [float(t[0])], "p_ele_y": [float(p_ele[0])], "p_gas_y": [float(p_gas[0])]}
+    y_inc: dict[str, list[float]] = {
+        "time": [float(t[0])],
+        "p_ele_y": [float(p_ele[0])],
+        "p_gas_y": [float(p_gas[0])],
+    }
     tc_inc = _FakeTestCase(area=area, kpi_json=kpi_json, y_store=y_inc, data_fn=_data_fn)
     cal_inc = KPI_Calculator(tc_inc)
     for k in range(1, len(t)):
@@ -326,14 +332,16 @@ def test_peak_attribution_populates_all_sources_and_signals(
     cal.sources_pele = ["ElectricPower", "ElectricPowerSub"]
     cal.pele_dict = OrderedDict({"fan_y": 0.0, "coo_y": 0.0, "pump_y": 0.0})
     peak = cal.get_peak_electricity()
-    assert math.isclose(
-        sum(tc.pele_dict.values()), peak, rel_tol=1e-9, abs_tol=1e-9
-    ), f"Peak dict {tc.pele_dict} missed signals compared to total peak {peak}"
+    assert math.isclose(sum(tc.pele_dict.values()), peak, rel_tol=1e-9, abs_tol=1e-9), (
+        f"Peak dict {tc.pele_dict} missed signals compared to total peak {peak}"
+    )
 
 
 @pytest.mark.differential
 @pytest.mark.regression
-@story("Actuator travel equals exact total variation and stays finite on duplicate CVODE timestamps (kills PY-04)")
+@story(
+    "Actuator travel equals exact total variation and stays finite on duplicate CVODE timestamps (kills PY-04)"
+)
 @severity(Severity.CRITICAL)
 @given(
     vals=st.lists(
@@ -419,7 +427,12 @@ def test_thermal_and_iaq_discomfort_match_golden_ruler(data, lo_k: float, band_k
     tc = _FakeTestCase(
         area=48.0,
         kpi_json=kpi_json,
-        y_store={"time": t.tolist(), "tz1_y": tz1.tolist(), "tz2_y": tz2.tolist(), "co2_y": co2.tolist()},
+        y_store={
+            "time": t.tolist(),
+            "tz1_y": tz1.tolist(),
+            "tz2_y": tz2.tolist(),
+            "co2_y": co2.tolist(),
+        },
         data_fn=_data_fn,
     )
     cal = KPI_Calculator(tc)
@@ -430,7 +443,9 @@ def test_thermal_and_iaq_discomfort_match_golden_ruler(data, lo_k: float, band_k
         {"1": np.full_like(t, hi_k), "2": np.full_like(t, hi_k)},
     )
     ref_idis, _ = iaq_discomfort_ref(t, {"1": co2}, {"1": np.full_like(t, 1000.0)})
-    assert math.isclose(cal.get_thermal_discomfort(), ref_tdis, rel_tol=EXACT_RTOL, abs_tol=EXACT_ATOL)
+    assert math.isclose(
+        cal.get_thermal_discomfort(), ref_tdis, rel_tol=EXACT_RTOL, abs_tol=EXACT_ATOL
+    )
     assert math.isclose(cal.get_iaq_discomfort(), ref_idis, rel_tol=EXACT_RTOL, abs_tol=EXACT_ATOL)
 
 
@@ -452,7 +467,9 @@ def test_load_factors_zero_power_does_not_return_none_silently() -> None:
 
 
 @pytest.mark.differential
-@story("All energy carriers (Electric, Gas, DistrictHeating, FreshWater), tariffs, load factors, and time ratio match oracles")
+@story(
+    "All energy carriers (Electric, Gas, DistrictHeating, FreshWater), tariffs, load factors, and time ratio match oracles"
+)
 @severity(Severity.CRITICAL)
 @given(
     p_ele=st.floats(min_value=100.0, max_value=3000.0, allow_nan=False, allow_infinity=False),
@@ -506,9 +523,15 @@ def test_multicarrier_peaks_cost_tariffs_load_factors_and_time_ratio(
     cal = KPI_Calculator(tc)
 
     # Peak demand across all three carriers
-    ref_pele, ref_pele_d = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"ele_y": ele_arr}, area, 900.0)
-    ref_pgas, ref_pgas_d = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"gas_y": gas_arr}, area, 900.0)
-    ref_pdih, ref_pdih_d = time_weighted_bin_mean_peak_kw_per_m2_ref(t, {"dih_y": dih_arr}, area, 900.0)
+    ref_pele, ref_pele_d = time_weighted_bin_mean_peak_kw_per_m2_ref(
+        t, {"ele_y": ele_arr}, area, 900.0
+    )
+    ref_pgas, ref_pgas_d = time_weighted_bin_mean_peak_kw_per_m2_ref(
+        t, {"gas_y": gas_arr}, area, 900.0
+    )
+    ref_pdih, ref_pdih_d = time_weighted_bin_mean_peak_kw_per_m2_ref(
+        t, {"dih_y": dih_arr}, area, 900.0
+    )
 
     assert math.isclose(cal.get_peak_electricity(), ref_pele, rel_tol=1e-6, abs_tol=1e-9)
     assert math.isclose(tc.pele_dict["ele_y"], ref_pele_d["ele_y"], rel_tol=1e-6, abs_tol=1e-9)
@@ -544,3 +567,77 @@ def test_multicarrier_peaks_cost_tariffs_load_factors_and_time_ratio(
     assert cal_empty.get_peak_electricity() is None and tc_empty.pele_dict is None
     assert cal_empty.get_peak_gas() is None and tc_empty.pgas_dict is None
     assert cal_empty.get_peak_district_heating() is None and tc_empty.pdih_dict is None
+
+
+@pytest.mark.regression
+@story(
+    "Partial leading/trailing 15-min slivers never distort peak demand and mid-run peak is monotone"
+)
+@severity(Severity.CRITICAL)
+def test_peak_demand_ignores_partial_slivers_and_is_monotone_after_first_complete_bin() -> None:
+    """F-06 contract: partial leading/trailing slivers cannot beat complete 900 s bins,
+    and once a complete bin exists, peak demand never decreases as more time elapses."""
+    area = 1.0
+    # Leading 30 s high-power sliver [870, 900] + complete bin [900, 1800] at 1000 W
+    # + trailing 30 s high-power sliver [1800, 1830] at 10000 W.
+    t_full = np.array([870.0, 900.0, 1350.0, 1800.0, 1830.0], dtype=np.float64)
+    p_full = np.array([10000.0, 1000.0, 1000.0, 1000.0, 10000.0], dtype=np.float64)
+    tc = _FakeTestCase(
+        area=area,
+        kpi_json={"ElectricPower": ["p_ele_y"]},
+        y_store={"time": t_full.tolist(), "p_ele_y": p_full.tolist()},
+    )
+    cal = KPI_Calculator(tc)
+    # Only the complete bin [900, 1800] (average 1000 W = 1.0 kW/m2) is eligible.
+    assert math.isclose(cal.get_peak_electricity(), 1.0, rel_tol=1e-9, abs_tol=1e-12)
+
+    # Mid-run monotonicity once the first complete bin [0, 900] finishes:
+    # Step 1 finishes [0, 900] at 1000 W; step 2 adds a partial spike [900, 930] at 5000 W;
+    # step 3 finishes [900, 1800] at 100 W -> peak must stay 1.0 throughout (never spike then drop!).
+    y_prog: dict[str, list[float]] = {"time": [0.0, 900.0], "p_ele_y": [1000.0, 1000.0]}
+    tc_prog = _FakeTestCase(area=area, kpi_json={"ElectricPower": ["p_ele_y"]}, y_store=y_prog)
+    cal_prog = KPI_Calculator(tc_prog)
+    p1 = cal_prog.get_peak_electricity()
+    y_prog["time"].append(930.0)
+    y_prog["p_ele_y"].append(5000.0)
+    p2 = cal_prog.get_peak_electricity()
+    y_prog["time"].extend([930.001, 1800.0])
+    y_prog["p_ele_y"].extend([100.0, 100.0])
+    p3 = cal_prog.get_peak_electricity()
+    assert p2 >= p1 - 1e-12 and p3 >= p2 - 1e-12
+    assert math.isclose(p1, 1.0, rel_tol=1e-9)
+    assert math.isclose(p2, 1.0, rel_tol=1e-9)
+    assert math.isclose(p3, 1.0, rel_tol=1e-9)
+
+
+@pytest.mark.differential
+@story(
+    "Peak demand matches independent dense uniform-grid midpoint quadrature (kills transcription bias)"
+)
+@severity(Severity.CRITICAL)
+@given(
+    p_vals=st.lists(
+        st.floats(min_value=0.0, max_value=5000.0, allow_nan=False, allow_infinity=False),
+        min_size=5,
+        max_size=12,
+    ),
+    area=st.floats(min_value=10.0, max_value=300.0, allow_nan=False, allow_infinity=False),
+)
+def test_peak_demand_matches_independent_dense_quadrature(p_vals: list[float], area: float) -> None:
+    """Independently evaluate each complete 900 s bin by 1-second midpoint quadrature of the
+    piecewise-linear interpolant — completely distinct algorithm from analytic bin splitting."""
+    # Non-uniform timestamps spanning 3 complete 900 s bins [0, 2700]
+    t = np.linspace(0.0, 2700.0, len(p_vals), dtype=np.float64)
+    p = np.asarray(p_vals, dtype=np.float64)
+    tc = _FakeTestCase(
+        area=area,
+        kpi_json={"ElectricPower": ["p_ele_y"]},
+        y_store={"time": t.tolist(), "p_ele_y": p.tolist()},
+    )
+    got = KPI_Calculator(tc).get_peak_electricity()
+    # Independent dense midpoint quadrature on 1 s grid over each complete bin [k*900, (k+1)*900]
+    bin_means = []
+    for k in range(3):
+        grid = k * 900.0 + np.arange(900, dtype=np.float64) + 0.5
+        bin_means.append(float(np.mean(np.interp(grid, t, p))) / area / 1000.0)
+    assert math.isclose(got, max(bin_means), rel_tol=1e-4, abs_tol=1e-7)
