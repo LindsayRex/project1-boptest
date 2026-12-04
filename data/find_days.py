@@ -200,9 +200,9 @@ def find_days(heat, cool, data='simulate', plot=False, cooling_negative=False,
         raw_sec_of_day = raw_secs % 86400
         daily_days = (np.asarray(df_available_daily.index / pd.Timedelta(seconds=1), dtype=float) // 86400).astype(int)
         # np.trapezoid only exists in numpy>=2.0 and zip(strict=True) only in python>=3.10
-        trapezoid = getattr(np, 'trapezoid', None) or getattr(np, 'trapz')
+        trapezoid = getattr(np, 'trapezoid', None) or getattr(np, 'trapz')  # noqa: B009
         assert len(daily_days) == len(df_available_daily.index)
-        for d, d_day in zip(df_available_daily.index, daily_days):
+        for d, d_day in zip(df_available_daily.index, daily_days):  # noqa: B905
             day_mask = raw_days == d_day
             for c in df_available_daily_sum.columns:
                 df_available_daily_sum.loc[d,c] = trapezoid(df_raw[c][day_mask], raw_sec_of_day[day_mask])
