@@ -110,25 +110,25 @@ class Forecaster(object):
             # Build the index to send to the data_manager.  With uncertain forecasts, deterministic data should be at hour interval.
             stop = start + horizon
             index_uncertain = np.arange(start,stop+0.1+3600,3600).astype(int)
-            # Check if error needs to be updated due to changing hour or new horizon
-            if not hasattr(self, 'start_store'):
-                self.start_store = start
-                self.stop_store = stop
-                update_error = True
-            elif (start != self.start_store) or (stop != self.stop_store):
-                self.start_store = start
-                self.stop_store = stop
-                update_error = True
-            else:
-                update_error = False
+            # Number of hourly points of the error realisation (always consistent with index_uncertain)
+            hp = len(index_uncertain)
+            # The stored error realisation of a variable is only valid for the hour,
+            # horizon and uncertainty level it was generated for.  Separate keys are
+            # kept for temperature and solar so that a request for one of them
+            # does not mark the stored error of the other one as up to date.
+            temp_key = (start, stop, wea_tem_dry_bul)
+            solar_key = (start, stop, wea_sol_glo_hor)
 
         # If uncertainty scenario for outside dry bulb temperature, add any error and re-sample to requested interval
         if 'TDryBul' in point_names and any(temperature_params.values()):
-            if (not hasattr(self, 'error_forecast_temp')) or update_error:
-                temp_rng = np.random.default_rng(seed)
+            if getattr(self, 'temp_key_store', None) != temp_key:
+                # Local legacy generator: same stream as np.random.seed(seed) used by
+                # previous BOPTEST versions, without touching the global numpy state
+                temp_rng = np.random.RandomState(self._legacy_seed(seed))
+                self.temp_key_store = temp_key
                 # error in the forecast
                 self.error_forecast_temp = predict_temperature_error_AR1(
-                    hp=int((horizon+3600) / 3600 + 1), # Use interval of 3600 to create error
+                    hp=hp, # Use interval of 3600 to create error
                     F0=temperature_params["F0"],
                     K0=temperature_params["K0"],
                     F=temperature_params["F"],
@@ -147,7 +147,8 @@ class Forecaster(object):
 
         # If uncertainty scenario for ghi, add any error and re-sample to requested interval
         if 'HGloHor' in point_names and any(solar_params.values()):
-            if (not hasattr(self, 'forecast_solar_store')) or update_error:
+            if getattr(self, 'solar_key_store', None) != solar_key:
+                self.solar_key_store = solar_key
                 # Get HGloHor data at 3600 interval
                 original_HGloHor = np.array(self.case.data_manager.get_data(variables=['HGloHor'],
                                                                             index=index_uncertain,
@@ -156,9 +157,9 @@ class Forecaster(object):
                 upper_bound = 2 * original_HGloHor
                 indices = np.where(original_HGloHor > 50)[0]
                 for i in range(200):
-                    solar_rng = np.random.default_rng(None if seed is None else seed + i * i)
+                    solar_rng = np.random.RandomState(self._legacy_seed(None if seed is None else seed + i * i))
                     error_forecast_solar = predict_solar_error_AR1(
-                        int((horizon+3600) / 3600 + 1), # Generate error at 3600 interval
+                        hp, # Generate error at 3600 interval
                         solar_params["ag0"],
                         solar_params["bg0"],
                         solar_params["phi"],
@@ -184,6 +185,25 @@ class Forecaster(object):
             forecast['HGloHor'] = forecast['HGloHor'].tolist()
 
         return forecast
+
+    @staticmethod
+    def _legacy_seed(seed):
+        '''Maps a seed to the range accepted by numpy.random.RandomState.'''
+
+        return None if seed is None else int(seed) % (2**32)
+
+    def reset_stored_error(self):
+        '''Discards the stored forecast error realisations.
+
+        To be called when the scenario (uncertainty level or seed) or the
+        simulation time base (initialization) changes.
+
+        '''
+
+        for attr in ('temp_key_store', 'solar_key_store',
+                     'error_forecast_temp', 'forecast_solar_store'):
+            if hasattr(self, attr):
+                delattr(self, attr)
 
     def load_uncertainty_params(self, filepath):
         '''Load the uncertainty parameters from a JSON file.
