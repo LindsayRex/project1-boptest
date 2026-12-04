@@ -12,6 +12,13 @@ const ibpsaNamespace = 'ibpsa'
 const bucket = process.env.BOPTEST_S3_BUCKET
 const s3PublicURL = process.env.BOPTEST_PUBLIC_S3_URL + '/' + bucket
 
+// Express 4 does not forward rejected promises of async handlers to the
+// error handler. Without this wrapper a failing dependency (object storage,
+// redis, a test that timed out) terminates the whole web process.
+const asyncRoute = (handler) => (req, res, next) => {
+  Promise.resolve(handler(req, res, next)).catch(next)
+}
+
 // GET Version //
 
 boptestRoutes.get('/version', async (req, res, next) => {
@@ -25,9 +32,9 @@ boptestRoutes.get('/version', async (req, res, next) => {
 
 // GET test case post-form //
 
-const getTestcasePostForm = async (req, res, next) => {
+const getTestcasePostForm = asyncRoute(async (req, res, next) => {
   res.json(await boptestLib.getTestcasePostForm(req.testcaseKey, s3PublicURL, req.share))
-}
+})
 
 boptestRoutes.get('/testcases/:testcaseID/post-form',
   middleware.identify,
@@ -64,14 +71,14 @@ boptestRoutes.get('/users/:userName/testcases/:testcaseID/post-form',
 
 // Delete test case //
 
-const deleteTestcase = async (req, res, next) => {
+const deleteTestcase = asyncRoute(async (req, res, next) => {
   if (await boptestLib.isTestcase(req.testcaseKeyPrefix, req.testcaseID)) {
     await boptestLib.deleteTestcase(req.testcaseKey)
     res.sendStatus(200)
   } else {
     res.sendStatus(404)
   }
-}
+})
 
 boptestRoutes.delete('/testcases/:testcaseID',
   middleware.identify,
@@ -111,7 +118,7 @@ boptestRoutes.delete('/users/:userName/testcases/:testcaseID',
 
 // POST test case select //
 
-const select = async (req, res, next) => {
+const select = asyncRoute(async (req, res, next) => {
   if (await boptestLib.isTestcase(req.testcaseKeyPrefix, req.testcaseID)) {
     let userSub = undefined
     if (req.account) {
@@ -121,7 +128,7 @@ const select = async (req, res, next) => {
   } else {
     res.sendStatus(404)
   }
-}
+})
 
 boptestRoutes.post('/testcases/:testcaseID/select-?:async?',
   middleware.identify,
@@ -159,7 +166,7 @@ boptestRoutes.post('/users/:userName/testcases/:testcaseID/select-?:async?',
 
 // Get testcases //
 
-const getTestcases = async (req, res, next) => {
+const getTestcases = asyncRoute(async (req, res, next) => {
   const testcases = await boptestLib.getTestcases(req.testcaseKeyPrefix)
 
   if (testcases.length == 0) {
@@ -167,7 +174,7 @@ const getTestcases = async (req, res, next) => {
   } else {
     res.json(testcases)
   }
-}
+})
 
 boptestRoutes.get('/testcases',
   middleware.identify,
@@ -202,10 +209,10 @@ boptestRoutes.get('/users/:userName/testcases',
 boptestRoutes.get('/users/:userName/tests',
   middleware.identify,
   middleware.requireUser,
-  async (req, res, next) => {
+  asyncRoute(async (req, res, next) => {
     const payload = await boptestLib.getTests(req.account.sub);
     res.json(payload)
-  }
+  })
 )
 
 // PUT stop //
