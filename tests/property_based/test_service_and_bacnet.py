@@ -80,7 +80,9 @@ def test_worker_run_loop_does_not_swallow_keyboard_interrupt_via_baseexception()
 @story("Job.initialize preserves explicit final_time=0 instead of coercing to np.inf")
 @severity(Severity.CRITICAL)
 @given(
-    start_time=st.floats(min_value=0.0, max_value=31_000_000.0, allow_nan=False, allow_infinity=False),
+    start_time=st.floats(
+        min_value=0.0, max_value=31_000_000.0, allow_nan=False, allow_infinity=False
+    ),
     warmup=st.floats(min_value=0.0, max_value=604_800.0, allow_nan=False, allow_infinity=False),
     final_time=st.one_of(
         st.none(),
@@ -123,9 +125,9 @@ def test_job_initialize_preserves_explicit_zero_final_time(
 
 def test_job_envvar_default_is_string_type() -> None:
     """os.environ.get('BOPTEST_MAX_INLINE_RESULT_BYTES', ...) default must be str (kills PLW1508)."""
-    job_src = (
-        REPO_ROOT / "service" / "worker" / "jobs" / "boptest_run_test" / "job.py"
-    ).read_text(encoding="utf-8")
+    job_src = (REPO_ROOT / "service" / "worker" / "jobs" / "boptest_run_test" / "job.py").read_text(
+        encoding="utf-8"
+    )
     assert 'os.environ.get("BOPTEST_MAX_INLINE_RESULT_BYTES", 1000 * 1024)' not in job_src
 
 
@@ -167,3 +169,95 @@ def test_bacnet_create_ttl_valid_syntax_and_no_shadowing() -> None:
     src = (REPO_ROOT / "bacnet" / "create_ttl.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     assert tree is not None
+
+
+@pytest.mark.regression
+@story("Worker K8s pod-cost failures never drop queued jobs and pubsub polls with timeout (F-16)")
+@severity(Severity.CRITICAL)
+def test_worker_k8s_annotation_errors_never_drop_jobs_and_pubsub_uses_timeout(monkeypatch) -> None:
+    """Verify Worker._update_k8s_pod_cost tolerates missing env/annotations/cluster errors,
+    Worker.run always runs process_job and resets cost in finally, and Job polls with timeout."""
+    saved_k8s = {
+        n: sys.modules.get(n)
+        for n in ("kubernetes", "kubernetes.client", "kubernetes.config", "redis", "boto3")
+    }
+    k8s: Any = types.ModuleType("kubernetes")
+    k8s_client: Any = types.ModuleType("kubernetes.client")
+    k8s_config: Any = types.ModuleType("kubernetes.config")
+    k8s_client.exceptions = types.SimpleNamespace(ApiException=RuntimeError)
+
+    class _Pod:
+        def __init__(self) -> None:
+            self.metadata = types.SimpleNamespace(annotations=None)
+
+    patched: list[dict[str, str]] = []
+
+    class _CoreV1:
+        def read_namespaced_pod(self, name: str, namespace: str) -> _Pod:
+            return _Pod()
+
+        def patch_namespaced_pod(self, name: str, namespace: str, body: _Pod) -> None:
+            patched.append(dict(body.metadata.annotations or {}))
+
+    k8s_client.CoreV1Api = _CoreV1
+    k8s_config.load_incluster_config = lambda: None
+    k8s.client = k8s_client
+    k8s.config = k8s_config
+    sys.modules["kubernetes"] = k8s
+    sys.modules["kubernetes.client"] = k8s_client
+    sys.modules["kubernetes.config"] = k8s_config
+    if "redis" not in sys.modules:
+        sys.modules["redis"] = types.ModuleType("redis")
+    if "boto3" not in sys.modules:
+        sys.modules["boto3"] = types.ModuleType("boto3")
+    try:
+        import importlib
+        import service.worker.worker as worker_mod
+
+        importlib.reload(worker_mod)
+        w: Any = object.__new__(worker_mod.Worker)
+        w.logger = MagicMock()
+        # Case 1: annotations is None -> initialized to {} and patched cleanly
+        monkeypatch.setenv("HOSTNAME", "worker-pod-1")
+        w._update_k8s_pod_cost("99")
+        assert patched[-1]["controller.kubernetes.io/pod-deletion-cost"] == "99"
+
+        # Case 2: missing HOSTNAME -> swallowed & logged, never raises
+        monkeypatch.delenv("HOSTNAME", raising=False)
+        w._update_k8s_pod_cost("99")
+        assert w.logger.warning.called
+
+        # Case 3: not running in cluster -> swallowed & logged, never raises
+        k8s_config.load_incluster_config = lambda: (_ for _ in ()).throw(
+            ValueError("not in cluster")
+        )
+        w._update_k8s_pod_cost("99")
+
+        # Case 4: Worker.run() resets cost to "0" in finally even when process_job fails
+        costs: list[str] = []
+        w._update_k8s_pod_cost = costs.append
+        w.redis = MagicMock()
+        w.redis.blpop.side_effect = [(b"jobs", b"payload"), KeyboardInterrupt()]
+        w.process_job = MagicMock(side_effect=RuntimeError("boom"))
+        monkeypatch.setenv("K8S_ENVIRONMENT", "1")
+        with pytest.raises(KeyboardInterrupt):
+            w.run()
+        assert w.process_job.called
+        assert costs == ["99", "0"]
+    finally:
+        for name, orig in saved_k8s.items():
+            if orig is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = orig
+
+    # Verify Job.process_messages passes a positive timeout to redis_pubsub.get_message
+    Job = _load_job_class()
+    job = object.__new__(Job)
+    job.get_response_channel = lambda: "resp:1"
+    job.redis_pubsub = MagicMock()
+    job.redis_pubsub.get_message.return_value = None
+    job.logger = MagicMock()
+    job.process_messages()
+    _, kwargs = job.redis_pubsub.get_message.call_args
+    assert kwargs.get("timeout", 0) > 0

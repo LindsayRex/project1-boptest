@@ -199,10 +199,13 @@ def find_days(heat, cool, data='simulate', plot=False, cooling_negative=False,
         raw_days = (raw_secs // 86400).astype(int)
         raw_sec_of_day = raw_secs % 86400
         daily_days = (np.asarray(df_available_daily.index / pd.Timedelta(seconds=1), dtype=float) // 86400).astype(int)
-        for d, d_day in zip(df_available_daily.index, daily_days, strict=True):
+        # np.trapezoid only exists in numpy>=2.0 and zip(strict=True) only in python>=3.10
+        trapezoid = getattr(np, 'trapezoid', None) or getattr(np, 'trapz')
+        assert len(daily_days) == len(df_available_daily.index)
+        for d, d_day in zip(df_available_daily.index, daily_days):
             day_mask = raw_days == d_day
             for c in df_available_daily_sum.columns:
-                df_available_daily_sum.loc[d,c] = np.trapezoid(df_raw[c][day_mask], raw_sec_of_day[day_mask])
+                df_available_daily_sum.loc[d,c] = trapezoid(df_raw[c][day_mask], raw_sec_of_day[day_mask])
         # Calculate mix day
         mix = df_available_daily_sum[heat]+df_available_daily_sum[cool]-abs(df_available_daily_sum[heat]-df_available_daily_sum[cool])
         mix_day = mix.astype(float).idxmax().days

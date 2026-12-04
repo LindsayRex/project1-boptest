@@ -62,14 +62,20 @@ class Worker:
         pod compared to other pods belonging to the same Deployment/Replicaset. e.g. "10".
         :return:
         """
+        # The pod-deletion-cost annotation is an optimisation only. Whatever goes
+        # wrong here (not running in a cluster, missing HOSTNAME, a pod without
+        # annotations, an API error) must never prevent the job that was
+        # already taken off the queue from being processed.
         try:
             config.load_incluster_config()
             v1 = client.CoreV1Api()
             pod = v1.read_namespaced_pod(name=os.environ['HOSTNAME'], namespace="default")
+            if pod.metadata.annotations is None:
+                pod.metadata.annotations = {}
             pod.metadata.annotations["controller.kubernetes.io/pod-deletion-cost"] = pod_deletion_cost
             v1.patch_namespaced_pod(name=os.environ['HOSTNAME'], namespace="default", body=pod)
-        except client.exceptions.ApiException as e:
-            self.logger.info("Exception while updating k8s pod worker annotation pod-deletion-cost {}".format(e))
+        except Exception as e:
+            self.logger.warning("Exception while updating k8s pod worker annotation pod-deletion-cost {!r}".format(e))
 
     def run(self):
         """
@@ -89,9 +95,11 @@ class Worker:
                     if "K8S_ENVIRONMENT" in os.environ:
                         self.logger.info("Upating k8s pod cost for active job")
                         self._update_k8s_pod_cost("99")
-                        self.process_job(job)
-                        self.logger.info("Upating k8s pod cost for inactive job")
-                        self._update_k8s_pod_cost("0")
+                        try:
+                            self.process_job(job)
+                        finally:
+                            self.logger.info("Upating k8s pod cost for inactive job")
+                            self._update_k8s_pod_cost("0")
                     else:
                         self.process_job(job)
 
