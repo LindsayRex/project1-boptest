@@ -84,9 +84,8 @@ class Data_Generator(object):
             end=pd.Timestamp(final_time),
             freq='{period}s'.format(period=period))
 
-        # Get an absolute time vector in seconds and save it
-        time_since_epoch = self.datetime_index.asi8/1e9
-        self.time = time_since_epoch - time_since_epoch[0]
+        # Get an absolute time vector in seconds (resolution-independent across Pandas 1/2/3)
+        self.time = (self.datetime_index - self.datetime_index[0]).total_seconds().to_numpy()
 
         # Load possible data keys from categories.json
         with open(os.path.join(os.path.split(os.path.abspath(__file__))[0],
@@ -323,7 +322,7 @@ class Data_Generator(object):
 
         return df
 
-    def generate_occupancy(self, occ_num,
+    def generate_occupancy(self, occ_num=10,
                         start_day_time = '07:00:00',
                         end_day_time   = '18:00:00',
                         zone_id        = '1'):
@@ -356,6 +355,8 @@ class Data_Generator(object):
 
         # Store in csv
         self.store_df(df,'occupancy')
+
+        return df
 
     def generate_internalGains(self,
                         start_day_time = '07:00:00',
@@ -468,9 +469,9 @@ class Data_Generator(object):
                'LowerSetp[{0}]'.format(zone_id)] = THeaUnocc
         df.loc[~df.index.isin(day_time_index),
                'UpperSetp[{0}]'.format(zone_id)] = TCooUnocc
-        df.loc[~df.index.isin(day_time_index),
-               'UpperCO2[{0}]'.format(zone_id)] = CO2Occ
         df.loc[df.index.isin(day_time_index),
+               'UpperCO2[{0}]'.format(zone_id)] = CO2Occ
+        df.loc[~df.index.isin(day_time_index),
                'UpperCO2[{0}]'.format(zone_id)] = CO2Unocc
 
         # Store in csv

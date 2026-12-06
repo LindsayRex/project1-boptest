@@ -41,7 +41,7 @@ def mean_filter(data, window_size=3):
 
     return filtered_data
 
-def predict_temperature_error_AR1(hp, F0, K0, F, K, mu):
+def predict_temperature_error_AR1(hp, F0, K0, F, K, mu, rng=None):
     '''
     Generates an error for the temperature forecast with an AR model with normal distribution in the hp points of the predictions horizon.
 
@@ -59,6 +59,9 @@ def predict_temperature_error_AR1(hp, F0, K0, F, K, mu):
         Standard deviation of the AR error model.
     mu : float
         Mean value of the distribution function integrated in the AR error model.
+    rng : numpy.random.Generator, optional
+        Local random number generator to avoid mutating global numpy RNG state.
+        If None, falls back to numpy.random for backward compatibility.
 
     Returns
     -------
@@ -67,16 +70,17 @@ def predict_temperature_error_AR1(hp, F0, K0, F, K, mu):
 
     '''
 
+    rand = np.random if rng is None else rng
     error = np.zeros(hp)
-    error[0] = np.random.normal(F0, K0)
+    error[0] = rand.normal(F0, K0)
     for i_c in range(hp - 1):
-        error[i_c + 1] = np.random.normal(
+        error[i_c + 1] = rand.normal(
             error[i_c] * F + mu, K
         )
 
     return error
 
-def predict_solar_error_AR1(hp, ag0, bg0, phi, ag, bg):
+def predict_solar_error_AR1(hp, ag0, bg0, phi, ag, bg, rng=None):
     '''
     Generates an error for the solar forecast based on the specified parameters using an AR model with Laplace distribution in the hp points of the predictions horizon.
 
@@ -86,6 +90,9 @@ def predict_solar_error_AR1(hp, ag0, bg0, phi, ag, bg):
         Number of points in the prediction horizon.
     ag0, bg0, phi, ag, bg : float
         Parameters for the AR1 model.
+    rng : numpy.random.Generator, optional
+        Local random number generator to avoid mutating global numpy RNG state.
+        If None, falls back to numpy.random for backward compatibility.
 
     Returns
     -------
@@ -94,9 +101,10 @@ def predict_solar_error_AR1(hp, ag0, bg0, phi, ag, bg):
 
     '''
 
+    rand = np.random if rng is None else rng
     error = np.zeros(hp)
-    error[0] = np.random.laplace(ag0, bg0)
+    error[0] = rand.laplace(ag0, bg0)
     for i_c in range(1, hp):
-        error[i_c] = np.random.laplace(error[i_c - 1] * phi + ag, bg)
+        error[i_c] = rand.laplace(error[i_c - 1] * phi + ag, bg)
 
     return error

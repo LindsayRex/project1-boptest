@@ -13,7 +13,6 @@ MIT License.  See license.md in the root of this repositoriy for details.
 
 """
 
-import os
 import requests
 import time
 import json
@@ -25,9 +24,7 @@ from bacpypes.consolelogging import ConfigArgumentParser
 from bacpypes.core import run
 from bacpypes.task import RecurringTask
 
-from bacpypes.basetypes import DateTime
 from bacpypes.primitivedata import Real
-from bacpypes.object import AnalogValueObject, DateTimeValueObject
 
 from bacpypes.app import BIPSimpleApplication
 from bacpypes.service.device import DeviceCommunicationControlServices
@@ -44,12 +41,14 @@ _log = ModuleLogger(globals())
 objects = {}
 inputs = {}
 activation_signal = {}
-nextState = None
+nextState = {'payload': {}}
 g = None
 
 baseurl = "http://127.0.0.1:80"
-boptest_measurements = None
-boptest_inputs = None
+testid = None
+vendor_id = 999
+boptest_measurements = {'payload': {}}
+boptest_inputs = {'payload': {}}
 advance_counter = 0
 
 # TODO - what should some of the BOPTEST objects be - maybe
@@ -98,7 +97,7 @@ def create_objects(app, configfile, oncommand):
 
     if _debug:
         create_objects._debug("create_objects %r", app)
-    global objects, inputs, g, nextState
+    global g
 
     g= rdflib.Graph()
     g.parse(configfile)
@@ -117,7 +116,7 @@ def create_objects(app, configfile, oncommand):
         name = str(rdfBacnetName)
         units = None
         if rdfBacnetUnit:
-            units = unitMapping[str(rdfBacnetUnit)]
+            units = unitMapping.get(str(rdfBacnetUnit))
 
         initialValue = None
         if name in nextState['payload']:
@@ -146,7 +145,7 @@ def create_objects(app, configfile, oncommand):
             # TODO: Check to make sure there actually is an activation signal!
             activation_signal[name] = activation_name
             inputs[name] = obj
-        elif name in 'advance':
+        elif name == 'advance':
             inputs[name] = obj
 
 @bacpypes_debugging
@@ -181,7 +180,7 @@ class BOPTESTUpdater(RecurringTask):
     def process_task(self):
         """Read the current simulation data from the API and set the object values."""
 
-        global objects, inputs, baseurl, testid, advance_counter
+        global advance_counter
 
         if _debug and (advance_counter > self.advance_counter):
             self._debug("update_boptest_data")
@@ -193,7 +192,7 @@ class BOPTESTUpdater(RecurringTask):
 
         signals = {}
 
-        for signal_name, signal_activation in activation_signal.items():
+        for _signal_name, signal_activation in activation_signal.items():
             signals[signal_activation] = 0.0
 
         # For "commandable" objects, BACnet maintains a priorityArray that can be written to from levels 1-16, which are
@@ -281,7 +280,7 @@ class ReadPropertyMultipleApplication(
 
 @bacpypes_debugging
 def main():
-    global vendor_id, g, baseurl
+    global baseurl
 
     parser = ConfigArgumentParser(description=__doc__)
 
