@@ -1,6 +1,7 @@
 *.pyc
 *.txt
 !version.txt
+!tests/requirements-dev.txt
 !testcases/singlezone_commercial_hydronic/models/OU44Emulator/occ.txt
 *.mat
 *.log
@@ -23,3 +24,14 @@ parser/*.fmu
 parser/*.mo
 parser/*.json
 node_modules
+.venv/
+.pytest_cache/
+.hypothesis/
+.pytestmut/
+.coverage
+.coverage.*
+htmlcov/
+outputs/
+allure-results/
+allure-report/
+pytestmut.cap.toml

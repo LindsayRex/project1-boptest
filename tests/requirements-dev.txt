@@ -1,0 +1,39 @@
+# BOPTEST Scientific Verification Pyramid — Grouped Dev Requirements
+#
+# Mirror of `pyproject.toml` `[project.optional-dependencies]` for plain `pip`
+# environments (`pip install -r tests/requirements-dev.txt`).
+#
+# Note: PyFMI / Assimulo are NOT on PyPI — install via Conda (`pyfmi3`) or run
+# inside the BOPTEST worker container to enable `@pytest.mark.pyfmi` /
+# `@pytest.mark.fmu_behavioral` live FMU tests.
+
+# ── 0. Core BOPTEST Pure-Python Runtime Dependencies ──────────────────────────
+numpy>=2.0              # Array arithmetic & vectorized 15-minute peak binning
+pandas>=2.0             # CSV ingestion, schedule alignment & day discovery
+scipy>=1.11             # Data_Generator interpolation routines
+requests>=2.31          # REST API client, provisioning & BACnet proxy
+pytz>=2023.3            # UTC timestamp stamping in TestCase._get_test_results()
+
+# ── 1. Core Test Runner, Parallelism & Branch Coverage (`test-core`) ──────────
+pytest>=8.0             # Test runner with strict marker enforcement (--strict-markers)
+pytest-xdist>=3.5       # Parallel worker execution (-n auto --dist loadfile)
+pytest-cov>=5.0         # Line + branch coverage (`--cov`)
+
+# ── 2. Property-Based, Differential & State-Machine Verification (`test-property`)
+hypothesis>=6.100       # @given laws, RuleBasedStateMachine, Observability API census
+
+# ── 3. Diff-Local & Audit Mutation Testing (`test-mutation`) ──────────────────
+pytestmut>=0.1.0        # Coverage-guided AST mutation (Google diff-local cap=7/file method)
+
+# ── 4. Holistic Observability & Allure Reporting (`test-observability`) ───────
+allure-pytest>=2.13.5   # Epic/Feature/Story/Severity reporting & artifact attachments
+                        # Pair with the Allure CLI (`allure serve outputs/allure-results`)
+
+# ── 5. Static Linting & Type Checking (`test-lint`) ───────────────────────────
+ruff>=0.8               # Rust-speed linter & formatter (F, B, PLE, PLW, RUF bug rules)
+ty>=1.0                 # Rust-speed static type checker
+
+# ── 6. Optional Service / BACnet Runtime Extras (`service-bacnet`) ────────────
+msgpack>=1.0            # Worker Job Redis payload serialization tests
+rdflib>=7.0             # BACnet Turtle (.ttl) graph parsing tests
+requests-toolbelt>=1.0  # Provisioning MultipartEncoder tests

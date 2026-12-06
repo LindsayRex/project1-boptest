@@ -1,0 +1,27 @@
+[tool.pytestmut]
+# Full non-test Python surface of BOPTEST (~7,690 SLOC across core, service, bacnet, examples)
+paths = [
+    "testcase.py",
+    "kpis/kpi_calculator.py",
+    "forecast/forecaster.py",
+    "forecast/error_emulator.py",
+    "data/data_manager.py",
+    "data/find_days.py",
+    "data/data_generator.py",
+    "parsing/parser.py",
+    "parsing/simulate.py",
+    "service/worker/worker.py",
+    "service/worker/jobs/boptest_run_test/job.py",
+    "service/provision/boptest_submit/boptest_submit.py",
+    "bacnet/BopTestProxy.py",
+    "bacnet/create_ttl.py",
+    "examples/python/controllers/pid.py",
+    "examples/python/controllers/pidTwoZones.py",
+    "examples/python/controllers/sup.py",
+    "examples/python/controllers/baseline.py",
+]
+exclude = [
+    "tests/*",
+    "testing/*",
+    "docs/*",
+]

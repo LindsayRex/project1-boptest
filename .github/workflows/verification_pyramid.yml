@@ -1,0 +1,47 @@
+name: Verification Pyramid
+
+on:
+  push:
+    branches: [master, "gfd/**"]
+  pull_request:
+
+jobs:
+  pure-python-pyramid:
+    name: Layers 1-3 (Static, Property, Stateful, Observability, Lint, Type)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install verification dependencies
+        run: python -m pip install -r tests/requirements-dev.txt
+      - name: Static checks (ruff + ty)
+        run: |
+          python -m ruff check tests/
+          python -m ruff format --check tests/
+          python -m ruff check --select F,B,PLE,W605 kpis/ forecast/ data/ parsing/ testcase.py bacnet/BopTestProxy.py service/worker/ service/provision/ examples/python/
+          python -m ty check
+      - name: Pure-Python Verification Pyramid + Observability Census
+        run: |
+          ./tests/support/run_observability.sh --profile ci --cov
+
+  fmu-behavioral-pyfmi:
+    name: Layer 4 (Live PyFMI Closed-Loop Physics across all 12 FMUs)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'run-fmu-tests')
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build BOPTEST worker image
+        run: docker build -t boptest-worker:ci -f service/worker/Dockerfile .
+      - name: Execute full Layer 4 FMU suite in single session
+        run: |
+          docker run --rm --entrypoint bash \
+            -v "$PWD":/repo:ro -w /tmp boptest-worker:ci -c '
+              export PATH="/miniconda/envs/pyfmi3/bin:/Spawn-light-0.4.3-7048a72798-Linux/bin:$PATH"
+              export SPAWNPATH="/Spawn-light-0.4.3-7048a72798-Linux/bin"
+              export LD_LIBRARY_PATH="/miniconda/envs/pyfmi3/lib:${LD_LIBRARY_PATH:-}"
+              python -m pip install -q --target /tmp/pylib pytest hypothesis
+              export PYTHONPATH="/repo:/tmp/pylib"
+              cd /repo && python -m pytest -p no:cacheprovider -v tests/fmu_behavioral/
+            '
