@@ -134,7 +134,12 @@ export async function select(testcaseKey, userSub, asyc) {
     try {
       await waitForStatus(testid, "Running")
     } catch (e) {
-      await stop(testid)
+      try {
+        await stop(testid)
+      } catch (stopError) {
+        // The test may already have been removed (e.g. stopped by the client)
+        console.log(stopError)
+      }
       // rethrow the error after stopping the test
       throw e
     }
@@ -154,23 +159,26 @@ export async function getStatus(testid) {
     const status = await redis.hget(testKey, "status")
     return status.toString()
   } else {
-    throw (`Cannot getStatus for testid ${testid}, because it does not exist`);
+    throw new Error(`Cannot getStatus for testid ${testid}, because it does not exist`);
   }
 }
 
 export async function waitForStatus(testid, desiredStatus, count, maxCount) {
-  maxCount = typeof maxCount !== 'undefined' ? maxCount : process.env.BOPTEST_TIMEOUT
+  maxCount = Number(typeof maxCount !== 'undefined' ? maxCount : process.env.BOPTEST_TIMEOUT)
+  if (!Number.isFinite(maxCount)) {
+    // BOPTEST_TIMEOUT is not set or not a number: fall back to a finite wait
+    maxCount = 600
+  }
   // The default starting count is 0
   count = typeof count !== 'undefined' ? count : 0
   const currentStatus = await getStatus(testid);
   if (currentStatus == desiredStatus) {
     return;
   } else if (count >= maxCount) {
-    throw (`Timeout waiting for test: ${testid} to reach status: ${desiredStatus}`);
+    throw new Error(`Timeout waiting for test: ${testid} to reach status: ${desiredStatus}`);
   } else {
     // check status every 1000 miliseconds
-    await promiseTaskLater(waitForStatus, 1000, testid, desiredStatus, count, maxCount);
-    count++
+    await promiseTaskLater(waitForStatus, 1000, testid, desiredStatus, count + 1, maxCount);
   }
 }
 

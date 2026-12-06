@@ -20,12 +20,27 @@ app.use(express.raw({ type: 'application/json' }))
 // Then use custom json parsing to handle Infinity
 // The solution here is to just quote the Infinity keyword,
 // allowing the string to pass through to the boptest library
+//
+// Only bare tokens are quoted: the first alternative of the expression
+// consumes complete JSON string literals, which are returned unchanged.
+function quoteNonFiniteTokens(text) {
+  return text.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (token) =>
+    token.startsWith('"') ? token : `"${token}"`)
+}
+
 app.use((req, res, next) => {
   if (req.is('application/json')) {
-    let body = req.body.toString()
-    body = body.replaceAll(' -Infinity', ' "-Infinity"')
-    body = body.replaceAll(' Infinity', ' "Infinity"')
-    req.body = JSON.parse(body)
+    const text = Buffer.isBuffer(req.body) ? req.body.toString() : ''
+    if (text.trim().length === 0) {
+      req.body = {}
+    } else {
+      try {
+        req.body = JSON.parse(quoteNonFiniteTokens(text))
+      } catch (e) {
+        res.status(400).json({ status: 400, message: `Invalid JSON in the request body: ${e.message}`, payload: null })
+        return
+      }
+    }
   }
   next()
 })
