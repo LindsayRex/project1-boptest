@@ -48,6 +48,7 @@ class Messaging {
       this.subscribe(responseChannel)
       this.sendWorkerMessage(requestChannel, requestID, method, params)
       responseTimeout = setTimeout(() => {
+        delete this.messageHandlers[requestID]
         reject(
           new Error(
             `Timeout for request: '${requestID}', with method:'${method}', sent to testid: '${workerID}'`,
