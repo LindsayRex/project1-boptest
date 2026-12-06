@@ -31,8 +31,8 @@ def compute_control(y, forecasts):
     try:
         north_temp = y['TRooAirNor_y']
         south_temp = y['TRooAirSou_y']
-    except KeyError:
-        raise KeyError("Temperature values ['TRooAirNor_y', 'TRooAirSou_y'] not in input: {0}".format(y))
+    except KeyError as err:
+        raise KeyError("Temperature values ['TRooAirNor_y', 'TRooAirSou_y'] not in input: {0}".format(y)) from err
 
     # Check forecasts and extract set point information
     try:
@@ -40,8 +40,8 @@ def compute_control(y, forecasts):
         north_sp_upper = forecasts['UpperSetp[North]'].values[-1]
         lower_sp_south = forecasts['LowerSetp[South]'].values[-1]
         upper_sp_south = forecasts['UpperSetp[South]'].values[-1]
-    except KeyError:
-        raise KeyError("Temperature values ['LowerSetp[North]', 'UpperSetp[North]', 'LowerSetp[South]', 'UpperSetp[South]'] not in forecasts: {0}".format(forecasts.columns))
+    except KeyError as err:
+        raise KeyError("Temperature values ['LowerSetp[North]', 'UpperSetp[North]', 'LowerSetp[South]', 'UpperSetp[South]'] not in forecasts: {0}".format(forecasts.columns)) from err
 
     # Controller parameters
     k_p = 2000

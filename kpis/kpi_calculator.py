@@ -58,6 +58,35 @@ class KPI_Calculator(object):
                         'SolarThermalPower',
                         'FreshWaterFlowRate']
 
+        # Pre-declare KPI storage attributes for static type checkers
+        self.i_last_tdis = 0
+        self.i_last_idis = 0
+        self.i_last_ener = 0
+        self.i_last_cost = 0
+        self.i_last_emis = 0
+        self.i_last_pele = 0
+        self.i_last_pgas = 0
+        self.i_last_pdih = 0
+        self.i_last_atvl = 0
+        self.tdis_dict = OrderedDict()
+        self.tdis_dict_by_source = OrderedDict()
+        self.idis_dict = OrderedDict()
+        self.idis_dict_by_source = OrderedDict()
+        self.ener_dict = OrderedDict()
+        self.ener_dict_by_source = OrderedDict()
+        self.cost_dict = OrderedDict()
+        self.cost_dict_by_source = OrderedDict()
+        self.emis_dict = OrderedDict()
+        self.emis_dict_by_source = OrderedDict()
+        self.pele_dict: OrderedDict | None = OrderedDict()
+        self.pele_dict_by_source = OrderedDict()
+        self.pgas_dict: OrderedDict | None = OrderedDict()
+        self.pgas_dict_by_source = OrderedDict()
+        self.pdih_dict: OrderedDict | None = OrderedDict()
+        self.pdih_dict_by_source = OrderedDict()
+        self.atvl_dict = OrderedDict()
+        self.atvl_dict_by_source = OrderedDict()
+
         # Initialize KPI Calculator variables
         self.initialize_kpi_vars('tdis')
         self.initialize_kpi_vars('idis')
@@ -114,6 +143,7 @@ class KPI_Calculator(object):
         elif label=='pele':
             # Initialize sources of electricity usage
             self.sources_pele = []
+            self.pele_dict = OrderedDict()
             for source in self.sources:
                 if 'ElectricPower' in source  and \
                 source in self.case.kpi_json.keys():
@@ -124,6 +154,7 @@ class KPI_Calculator(object):
         elif label=='pgas':
             # Initialize sources of gas usage
             self.sources_pgas = []
+            self.pgas_dict = OrderedDict()
             for source in self.sources:
                 if 'GasPower' in source  and \
                 source in self.case.kpi_json.keys():
@@ -134,6 +165,7 @@ class KPI_Calculator(object):
         elif label=='pdih':
             # Initialize sources of district heating usage
             self.sources_pdih = []
+            self.pdih_dict = OrderedDict()
             for source in self.sources:
                 if 'DistrictHeatingPower' in source  and \
                 source in self.case.kpi_json.keys():
@@ -352,11 +384,15 @@ class KPI_Calculator(object):
             if 'Power' in source:
                 for signal in self.case.kpi_json[source]:
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_ener))
-                    self.ener_dict[signal] += \
-                        np.trapezoid(pow_data,
-                              self._get_data_from_last_index('time',self.i_last_ener))*2.77778e-7 # Convert to kWh
-                    self.ener_dict_by_source[source+'_'+signal] += \
-                        self.ener_dict[signal]
+                    delta_ener = (
+                        np.trapezoid(
+                            pow_data,
+                            self._get_data_from_last_index('time', self.i_last_ener),
+                        )
+                        / 3600000.0
+                    )  # Convert W*s to kWh
+                    self.ener_dict[signal] += delta_ener
+                    self.ener_dict_by_source[source+'_'+signal] += delta_ener
                     self.ener_tot = self.ener_tot + self.ener_dict[signal]/self.case._get_area() # Normalize total by floor area
 
         # Assign to case
@@ -399,15 +435,18 @@ class KPI_Calculator(object):
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pele))
                     df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
                     df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.TimedeltaIndex(df_pow_data_all.index, unit='s')
+            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
             df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15T').mean()/self.case._get_area()/1000.
+            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
             i = df_pow_data_all['total_demand'].idxmax()
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pele_tot = peak
-            # Find contributions to peak by each signal
-            for signal in self.case.kpi_json[source]:
-                self.pele_dict[signal] = df_pow_data_all.loc[i,signal]
+            # Find contributions to peak by each signal across all sources
+            if self.pele_dict is None:
+                self.pele_dict = OrderedDict()
+            for source in self.sources_pele:
+                for signal in self.case.kpi_json[source]:
+                    self.pele_dict[signal] = df_pow_data_all.loc[i,signal]
         # Assign to case
         self.case.pele_tot = self.pele_tot
         self.case.pele_dict = self.pele_dict
@@ -446,15 +485,18 @@ class KPI_Calculator(object):
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pgas))
                     df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
                     df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.TimedeltaIndex(df_pow_data_all.index, unit='s')
+            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
             df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15T').mean()/self.case._get_area()/1000.
+            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
             i = df_pow_data_all['total_demand'].idxmax()
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pgas_tot = peak
-            # Find contributions to peak by each signal
-            for signal in self.case.kpi_json[source]:
-                self.pgas_dict[signal] = df_pow_data_all.loc[i,signal]
+            # Find contributions to peak by each signal across all sources
+            if self.pgas_dict is None:
+                self.pgas_dict = OrderedDict()
+            for source in self.sources_pgas:
+                for signal in self.case.kpi_json[source]:
+                    self.pgas_dict[signal] = df_pow_data_all.loc[i,signal]
         # Assign to case
         self.case.pgas_tot = self.pgas_tot
         self.case.pgas_dict = self.pgas_dict
@@ -493,15 +535,18 @@ class KPI_Calculator(object):
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_pdih))
                     df_pow_data = pd.DataFrame(index=tim_data, data=pow_data, columns=[signal])
                     df_pow_data_all = pd.concat([df_pow_data_all, df_pow_data], axis=1)
-            df_pow_data_all.index = pd.TimedeltaIndex(df_pow_data_all.index, unit='s')
+            df_pow_data_all.index = pd.to_timedelta(df_pow_data_all.index, unit='s')
             df_pow_data_all['total_demand'] = df_pow_data_all.sum(axis=1)
-            df_pow_data_all = df_pow_data_all.resample('15T').mean()/self.case._get_area()/1000.
+            df_pow_data_all = df_pow_data_all.resample('15min').mean()/self.case._get_area()/1000.
             i = df_pow_data_all['total_demand'].idxmax()
             peak = df_pow_data_all.loc[i,'total_demand']
             self.pdih_tot = peak
-            # Find contributions to peak by each signal
-            for signal in self.case.kpi_json[source]:
-                self.pdih_dict[signal] = df_pow_data_all.loc[i,signal]
+            # Find contributions to peak by each signal across all sources
+            if self.pdih_dict is None:
+                self.pdih_dict = OrderedDict()
+            for source in self.sources_pdih:
+                for signal in self.case.kpi_json[source]:
+                    self.pdih_dict[signal] = df_pow_data_all.loc[i,signal]
         # Assign to case
         self.case.pdih_tot = self.pdih_tot
         self.case.pdih_dict = self.pdih_dict
@@ -541,14 +586,14 @@ class KPI_Calculator(object):
                 np.array(self.case.data_manager.get_data(index=index,
                         variables=['Price'+source+scenario])\
                          ['Price'+source+scenario])
-                factor = 2.77778e-7 # Convert to kWh
+                factor = 1.0 / 3600000.0 # Convert W*s to kWh
             elif 'Power' in source:
                 # Data for the operational cost from other power sources
                 source_price_data = \
                 np.array(self.case.data_manager.get_data(index=index,
                         variables=['Price'+source])\
                          ['Price'+source])
-                factor = 2.77778e-7 # Convert to kWh
+                factor = 1.0 / 3600000.0 # Convert W*s to kWh
             elif 'FreshWater' in source:
                 # Data for the operational cost from other sources
                 source_price_data = \
@@ -560,11 +605,15 @@ class KPI_Calculator(object):
             # Calculate costs
             for signal in self.case.kpi_json[source]:
                 pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_cost))
-                self.cost_dict[signal] += \
-                    np.trapezoid(np.multiply(source_price_data,pow_data),
-                          self._get_data_from_last_index('time',self.i_last_cost))*factor
-                self.cost_dict_by_source[source+'_'+signal] += \
-                    self.cost_dict[signal]
+                delta_cost = (
+                    np.trapezoid(
+                        np.multiply(source_price_data, pow_data),
+                        self._get_data_from_last_index('time', self.i_last_cost),
+                    )
+                    * factor
+                )
+                self.cost_dict[signal] += delta_cost
+                self.cost_dict_by_source[source+'_'+signal] += delta_cost
                 self.cost_tot = self.cost_tot + self.cost_dict[signal]/self.case._get_area() # Normalize total by floor area
 
         # Assign to case
@@ -604,11 +653,15 @@ class KPI_Calculator(object):
                          ['Emissions'+source])
                 for signal in self.case.kpi_json[source]:
                     pow_data = np.array(self._get_data_from_last_index(signal,self.i_last_emis))
-                    self.emis_dict[signal] += \
-                        np.trapezoid(np.multiply(source_emissions_data,pow_data),
-                              self._get_data_from_last_index('time',self.i_last_emis))*2.77778e-7 # Convert to kWh
-                    self.emis_dict_by_source[source+'_'+signal] += \
-                        self.emis_dict[signal]
+                    delta_emis = (
+                        np.trapezoid(
+                            np.multiply(source_emissions_data, pow_data),
+                            self._get_data_from_last_index('time', self.i_last_emis),
+                        )
+                        / 3600000.0
+                    )  # Convert W*s to kWh
+                    self.emis_dict[signal] += delta_emis
+                    self.emis_dict_by_source[source+'_'+signal] += delta_emis
                     self.emis_tot = self.emis_tot + self.emis_dict[signal]/self.case._get_area() # Normalize total by floor area
 
         # Update last integration index
@@ -674,7 +727,7 @@ class KPI_Calculator(object):
                 # Calculate displacement and update dictionaries
                 displacement = self._displacement(index_data, atvl_data, index_data[0], index_data[-1])
                 self.atvl_dict[signal] += displacement
-                self.atvl_dict_by_source[source + '_' + signal] += self.atvl_dict[signal]
+                self.atvl_dict_by_source[source + '_' + signal] += displacement
                 self.atvl_tot = self.atvl_tot + self.atvl_dict[signal]/len(self.atvl_dict) #Divide by the number of the actuators
 
         # Assign to case
@@ -713,9 +766,10 @@ class KPI_Calculator(object):
         """
 
         bounds = (x >= a) & (x <= b)
-        grad = np.gradient(y[bounds], x[bounds])
-        integrand = np.abs(grad)
-        value = np.trapezoid(integrand, x[bounds])
+        y_bounded = np.asarray(y[bounds], dtype=float)
+        if y_bounded.size < 2:
+            return 0.0
+        value = np.sum(np.abs(np.diff(y_bounded)))
 
         return float(value)
 
@@ -773,14 +827,13 @@ class KPI_Calculator(object):
         ldfs = OrderedDict()
 
         for signal in self.case.kpi_json['ElectricPower']:
-            pow_data = np.array(self.case.y_store[signal])
-            avg_pow = pow_data.mean()
-            max_pow = pow_data.max()
-            try:
-                ldfs[signal]=avg_pow/max_pow
-            except ZeroDivisionError as err:
-                print("Error: {0}".format(err))
-                return
+            pow_data = np.array(self.case.y_store[signal], dtype=float)
+            avg_pow = float(pow_data.mean())
+            max_pow = float(pow_data.max())
+            if max_pow == 0.0:
+                ldfs[signal] = 0.0
+            else:
+                ldfs[signal] = avg_pow / max_pow
 
         self.case.ldfs = ldfs
 
@@ -801,22 +854,3 @@ class KPI_Calculator(object):
         self.case.ppks = ppks
 
         return ppks
-
-
-if __name__ == "__main__":
-    '''Nested pie chart example'''
-    ene_dict = {'Heating_damper_y':50.,
-                'Heating_HP_pump_y':160.,
-                'Heating_pump_y':25.,
-                'Cooling_fan_y':80.,
-                'Heating_HP_fan_y':30.,
-                'Heating_HP_prueba_y':0.,
-                'Cooling_pump_y':80.,
-                'Lighting_floor_1_zone1_lamp1_y':15.,
-                'Lighting_floor_1_zone1_lamp2_y':23.,
-                'Lighting_floor_1_zone2_y':87.,
-                'Lighting_floor_2_y':37.}
-
-    cal = KPI_Calculator(testcase=None)
-    ene_tree = cal.get_dict_tree(ene_dict)
-    cal.plot_nested_pie(ene_tree)

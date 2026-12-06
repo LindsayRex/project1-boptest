@@ -1,5 +1,4 @@
 from .boptest_submit import BoptestSubmit
-import sys
 import os
 import argparse
 

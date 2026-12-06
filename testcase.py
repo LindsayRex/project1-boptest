@@ -7,6 +7,7 @@ information, and calculating and reporting results.
 """
 
 from pyfmi import load_fmu
+import math
 import numpy as np
 import copy
 import time
@@ -45,13 +46,22 @@ class TestCase(object):
 
         '''
 
-        # Set BOPTEST version number
-        with open('version.txt', 'r') as f:
+        # Set BOPTEST version number (resolve from CWD if present, else package directory)
+        version_path = 'version.txt'
+        if not os.path.exists(version_path):
+            version_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'version.txt')
+        with open(version_path) as f:
             self.version = f.read()
         # Set test case fmu path and check if path exists and throw execption
         self.fmupath = fmupath
         if not os.path.exists(fmupath) or not os.path.isfile(fmupath):
             raise Exception("The test case FMU cannot be found. Check TESTCASE name entered correctly.")
+        # Pre-declare attributes populated by Data_Manager.load_data_and_jsons() and initialize()
+        self.config_json: dict = {}
+        self.days_json: dict = {}
+        self.kpi_json: dict = {}
+        self.data = pd.DataFrame()
+        self.start_time: float | None = None
         # Instantiate a data manager for this test case
         self.data_manager = Data_Manager(testcase=self)
         # Load data and the kpis_json for the test case
@@ -182,7 +192,7 @@ class TestCase(object):
                                     final_time=end_time,
                                     options=self.options,
                                     input=input_object)
-        except:
+        except Exception:
             return traceback.format_exc()
         # Set internal fmu initialization
         self.initialize_fmu = False
@@ -243,6 +253,20 @@ class TestCase(object):
                     for x in res[key_data][i:]:
                         self.u_store[key].append(x)
 
+    @staticmethod
+    def _to_float(value):
+        '''Converts a request value to float.
+
+        Booleans are rejected explicitly: in Python ``isinstance(True, (int, float))``
+        is ``True`` and ``float(True) == 1.0``, so a JSON ``true`` would otherwise be
+        silently accepted as the number 1.
+
+        '''
+
+        if isinstance(value, (bool, np.bool_)):
+            raise TypeError('Boolean is not a valid numeric value.')
+        return float(value)
+
     def advance(self, u):
         '''Advances the test case model simulation forward one step.
 
@@ -271,10 +295,24 @@ class TestCase(object):
         '''
 
         status = 200
-        # Calculate and store the elapsed time
-        if hasattr(self, 'tic_time'):
-            self.tac_time = time.time()
-            self.elapsed_control_time_ratio = np.append(self.elapsed_control_time_ratio, (self.tac_time-self.tic_time)/self.step)
+        # Time at which the request was received.  The elapsed control time is
+        # stored further below, only once the request is known to be valid and
+        # a step is actually simulated
+        tac_time = time.time()
+        if not isinstance(u, dict):
+            payload = None
+            status = 400
+            message = "Invalid control input data {}. It must be a dictionary but is {}.".format(u, type(u))
+            logging.error(message)
+            return status, message, payload
+
+        # Guard against advance() called before a successful initialize()
+        if not hasattr(self, 'start_time') or self.start_time is None:
+            payload = None
+            status = 400
+            message = "TestCase must be initialized before calling advance()."
+            logging.error(message)
+            return status, message, payload
 
         # Set final time
         self.final_time = self.start_time + self.step
@@ -292,12 +330,19 @@ class TestCase(object):
                     message = "Unexpected input variable: {}.".format(key)
                     logging.error(message)
                     return status, message, payload
-                if (key != 'time' and (u[key] != None)):
+                if (key != 'time' and (u[key] is not None)):
                     if '_activate' in key:
                         try:
-                            if float(u[key]) == 1:
+                            val = float(u[key])
+                            if not math.isfinite(val):
+                                payload = None
+                                status = 400
+                                message = "Invalid value {} and/or type {} for input {}. Input must be a boolean, float, integer, string, or unicode able to be converted to a 1 or 0 (or 'T[t]rue' or 'F[f]alse').".format(u[key], type(u[key]), key)
+                                logging.error(message)
+                                return status, message, payload
+                            if val == 1:
                                 checked_value = 1
-                            elif  float(u[key]) == 0:
+                            elif val == 0:
                                 checked_value = 0
                             else:
                                 payload = None
@@ -305,7 +350,7 @@ class TestCase(object):
                                 message = "Invalid value {} and/or type {} for input {}. Input must be a boolean, float, integer, string, or unicode able to be converted to a 1 or 0 (or 'T[t]rue' or 'F[f]alse').".format(u[key], type(u[key]), key)
                                 logging.error(message)
                                 return status, message, payload
-                        except ValueError:
+                        except (ValueError, TypeError):
                             if (u[key] == 'True') or (u[key] == 'true'):
                                 checked_value = 1
                             elif  (u[key] == 'False') or (u[key] == 'false'):
@@ -318,11 +363,17 @@ class TestCase(object):
                                 return status, message, payload
                     else:
                         try:
-                            value = float(u[key])
-                        except:
+                            value = self._to_float(u[key])
+                        except (ValueError, TypeError):
                             payload = None
                             status = 400
                             message = "Invalid value {} for input {}. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(u[key], key, type(u[key]))
+                            logging.error(message)
+                            return status, message, payload
+                        if not math.isfinite(value):
+                            payload = None
+                            status = 400
+                            message = "Invalid non-finite value {} for input {}. Value must be a finite float.".format(u[key], key)
                             logging.error(message)
                             return status, message, payload
                         # Check min/max if not activation input
@@ -332,12 +383,17 @@ class TestCase(object):
                             alert_message = message + ';' + alert_message
                     u_list.append(key)
                     u_trajectory = np.vstack((u_trajectory, checked_value))
-            input_object = (u_list, np.transpose(u_trajectory))
+            input_object = (u_list, np.transpose(u_trajectory)) if u_list else None
         # Otherwise, input object is None
         else:
             input_object = None
         # Simulate if not end of test
         if self.start_time < self.end_time:
+            # Calculate and store the elapsed control time of the step to be simulated
+            if hasattr(self, 'tic_time'):
+                self.tac_time = tac_time
+                self.elapsed_control_time_ratio = np.append(self.elapsed_control_time_ratio, (self.tac_time-self.tic_time)/self.step)
+                delattr(self, 'tic_time')
             # Make sure stop at end of test
             if self.final_time > self.end_time:
                 self.final_time = self.end_time
@@ -413,7 +469,50 @@ class TestCase(object):
 
         status = 200
         payload = None
-        # Reset fmu
+        # Check if the inputs are valid before any test case state is destroyed
+        try:
+            start_time = self._to_float(start_time)
+        except (ValueError, TypeError):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter start_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(start_time, type(start_time))
+            logging.error(message)
+            return status, message, payload
+        try:
+            warmup_period = self._to_float(warmup_period)
+        except (ValueError, TypeError):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter warmup_period. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(warmup_period, type(warmup_period))
+            logging.error(message)
+            return status, message, payload
+        if not math.isfinite(start_time) or start_time < 0:
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter start_time. Value must be finite and not negative.".format(start_time)
+            logging.error(message)
+            return status, message, payload
+        if not math.isfinite(warmup_period) or warmup_period < 0:
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter warmup_period. Value must be finite and not negative.".format(warmup_period)
+            logging.error(message)
+            return status, message, payload
+        try:
+            end_time = self._to_float(end_time)
+        except (ValueError, TypeError):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter end_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(end_time, type(end_time))
+            logging.error(message)
+            return status, message, payload
+        if math.isnan(end_time):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter end_time. Value must not be NaN.".format(end_time)
+            logging.error(message)
+            return status, message, payload
+        # Inputs are valid: only now reset the fmu
         self.fmu.reset()
         # Reset simulation data storage
         self.__initilize_data()
@@ -421,35 +520,9 @@ class TestCase(object):
         self.elapsed_control_time_ratio = np.array([])
         if hasattr(self, 'tic_time'):
             delattr(self,'tic_time')
-        # Check if the inputs are valid
-        try:
-            start_time = float(start_time)
-        except:
-            payload = None
-            status = 400
-            message = "Invalid value {} for parameter start_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(start_time, type(start_time))
-            logging.error(message)
-            return status, message, payload
-        try:
-            warmup_period = float(warmup_period)
-        except:
-            payload = None
-            status = 400
-            message = "Invalid value {} for parameter warmup_period. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(warmup_period, type(warmup_period))
-            logging.error(message)
-            return status, message, payload
-        if start_time < 0:
-            payload = None
-            status = 400
-            message = "Invalid value {} for parameter start_time. Value must not be negative.".format(start_time)
-            logging.error(message)
-            return status, message, payload
-        if warmup_period < 0:
-            payload = None
-            status = 400
-            message = "Invalid value {} for parameter warmup_period. Value must not be negative.".format(warmup_period)
-            logging.error(message)
-            return status, message, payload
+        # The previous simulation state is gone; start_time becomes valid again
+        # only after the warmup simulation below succeeds
+        self.start_time = None
         # Record initial testing time
         self.initial_time = start_time
         # Record end testing time
@@ -511,7 +584,7 @@ class TestCase(object):
         try:
             payload = self.step
             logging.info(message)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the simulation step: {}".format(traceback.format_exc())
             logging.error(message)
@@ -544,22 +617,22 @@ class TestCase(object):
         message = "Control step set successfully."
         payload = None
         try:
-            step = float(step)
-        except:
+            step = self._to_float(step)
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter step. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(step, type(step))
             logging.error(message)
             return status, message, payload
-        if step < 0:
+        if not math.isfinite(step) or step <= 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter step. Value must not be negative.".format(step)
+            message = "Invalid value {} for parameter step. Value must be finite and positive.".format(step)
             logging.error(message)
             return status, message, payload
         try:
             self.step = step
-        except:
+        except Exception:
             payload = None
             status = 500
             message = "Failed to set the control step: {}".format(traceback.format_exc())
@@ -597,7 +670,7 @@ class TestCase(object):
         try:
             payload = self.inputs_metadata
             logging.info(message)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the input list: {}".format(traceback.format_exc())
             logging.error(message)
@@ -631,7 +704,7 @@ class TestCase(object):
         try:
             payload = self.outputs_metadata
             logging.info(message)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the measurement list: {}".format(traceback.format_exc())
             logging.error(message)
@@ -670,19 +743,31 @@ class TestCase(object):
 
         status = 200
         try:
-            start_time = float(start_time)
-        except:
+            start_time = self._to_float(start_time)
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter start_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(start_time, type(start_time))
             logging.error(message)
             return status, message, payload
         try:
-            final_time = float(final_time)
-        except:
+            final_time = self._to_float(final_time)
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter final_time. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(final_time, type(final_time))
+            logging.error(message)
+            return status, message, payload
+        if math.isnan(start_time):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter start_time. Value must not be NaN.".format(start_time)
+            logging.error(message)
+            return status, message, payload
+        if math.isnan(final_time):
+            payload = None
+            status = 400
+            message = "Invalid value {} for parameter final_time. Value must not be NaN.".format(final_time)
             logging.error(message)
             return status, message, payload
         payload = {}
@@ -702,41 +787,19 @@ class TestCase(object):
                 payload['time'] = self.y_store['time']
             elif any(item in point_names for item in self.u_store.keys()):
                 payload['time'] = self.u_store['time']
-            # Get correct time
+            # Get correct time slice cleanly (handles out-of-range, inverted windows, and duplicate timestamps)
             if payload and 'time' in payload:
-                # Find min and max time
-                min_t = min(payload['time'])
-                max_t = max(payload['time'])
-                # If min time is before start time
-                if min_t < start_time:
-                    # Check if start time in time array
-                    if start_time in payload['time']:
-                        t1 = start_time
-                    # Otherwise, find first time in time array after start time
-                    else:
-                        np_t = np.array(payload['time'])
-                        t1 = np_t[np_t>=start_time][0]
-                # Otherwise, first time is min time
+                np_t = np.asarray(payload['time'])
+                if np_t.size == 0 or start_time > final_time:
+                    i1, i2 = 0, 0
                 else:
-                    t1 = min_t
-                # If max time is after final time
-                if max_t > final_time:
-                    # Check if final time in time array
-                    if final_time in payload['time']:
-                        t2 = final_time
-                    # Otherwise, find last time in time array before final time
-                    else:
-                        np_t = np.array(payload['time'])
-                        t2 = np_t[np_t<=final_time][-1]
-                # Otherwise, last time is max time
-                else:
-                    t2 = max_t
-                # Use found first and last time to find corresponding indecies
-                i1 = payload['time'].index(t1)
-                i2 = payload['time'].index(t2)+1
-                for key in (point_names +['time']):
+                    i1 = int(np.searchsorted(np_t, start_time, side='left'))
+                    i2 = int(np.searchsorted(np_t, final_time, side='right'))
+                # Slice every returned trajectory exactly once ('time' and repeated
+                # point names must not be sliced twice)
+                for key in list(payload):
                     payload[key] = payload[key][i1:i2]
-        except:
+        except Exception:
             status = 500
             message = "Failed to query simulation results: {}".format(traceback.format_exc())
             logging.error(message)
@@ -778,15 +841,20 @@ class TestCase(object):
         message = "Queried KPIs successfully."
         try:
             # Set correct price scenario for cost
-            if self.scenario['electricity_price'] == 'constant':
-                price_scenario = 'Constant'
-            elif self.scenario['electricity_price'] == 'dynamic':
-                price_scenario = 'Dynamic'
-            elif self.scenario['electricity_price'] == 'highly_dynamic':
-                price_scenario = 'HighlyDynamic'
+            price_scenario_map = {
+                'constant': 'Constant',
+                'dynamic': 'Dynamic',
+                'highly_dynamic': 'HighlyDynamic',
+            }
+            electricity_price = self.scenario.get('electricity_price')
+            if electricity_price not in price_scenario_map:
+                raise ValueError(
+                    "Unsupported electricity_price scenario: {}.".format(electricity_price)
+                )
+            price_scenario = price_scenario_map[electricity_price]
             # Calculate the core kpis
             payload = self.cal.get_core_kpis(price_scenario=price_scenario)
-        except:
+        except Exception:
             payload = None
             status = 500
             message = "Failed to query KPIs: {}".format(traceback.format_exc())
@@ -821,7 +889,7 @@ class TestCase(object):
         message = "Queried the forecast points and their meta-data successfully."
         try:
             payload = self.forecasts_metadata
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the test case forecast points and their meta-data: {}".format(traceback.format_exc())
             payload = None
@@ -865,31 +933,31 @@ class TestCase(object):
         message = "Queried the forecast data successfully."
         # Check inputs
         try:
-            horizon = float(horizon)
-        except:
+            horizon = self._to_float(horizon)
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter horizon. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(horizon, type(horizon))
             logging.error(message)
             return status, message, payload
         try:
-            interval = float(interval)
-        except:
+            interval = self._to_float(interval)
+        except (ValueError, TypeError):
             payload = None
             status = 400
             message = "Invalid value {} for parameter interval. Value must be a float, integer, or string able to be converted to a float, but is {}.".format(interval, type(interval))
             logging.error(message)
             return status, message, payload
-        if horizon < 0:
+        if not math.isfinite(horizon) or horizon < 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter horizon. Value must not be negative.".format(horizon)
+            message = "Invalid value {} for parameter horizon. Value must be finite and not negative.".format(horizon)
             logging.error(message)
             return status, message, payload
-        if interval <= 0:
+        if not math.isfinite(interval) or interval <= 0:
             payload = None
             status = 400
-            message = "Invalid value {} for parameter interval. Value must be positive.".format(interval)
+            message = "Invalid value {} for parameter interval. Value must be finite and positive.".format(interval)
             logging.error(message)
             return status, message, payload
         wrong_points = []
@@ -940,7 +1008,7 @@ class TestCase(object):
                                                    wea_tem_dry_bul=scenario['temperature_uncertainty'],
                                                    wea_sol_glo_hor=scenario['solar_uncertainty'],
                                                    seed=applied_seed)
-        except:
+        except Exception:
             status = 500
             message = "Failed to query the test case forecast data: {}".format(traceback.format_exc())
             payload = None
@@ -961,7 +1029,12 @@ class TestCase(object):
              'solar_uncertainty':<'none' or 'low' or 'medium' or 'high'>,
              'seed': int, used for uncertainty sampling
             }
-            If any value is None, it will not change existing.
+            A missing or None 'electricity_price' or 'time_period' leaves the
+            existing value unchanged.  A missing or None (or 'none')
+            'temperature_uncertainty' or 'solar_uncertainty' and a missing or
+            None 'seed' reset the respective value to None, i.e. deterministic
+            forecast and unseeded sampling.
+            The request is validated completely before anything is applied.
 
         Returns
         -------
@@ -994,7 +1067,23 @@ class TestCase(object):
 
         if not hasattr(self, 'scenario'):
             self.scenario = {}
+        uncertainty_levels = ['none', 'low', 'medium', 'high']
+        # ---------------------------------------------------------------
+        # Step 1: validate the complete request.  Nothing is changed here,
+        # so that a 400 response leaves the previous scenario fully intact.
+        # ---------------------------------------------------------------
         try:
+            if not isinstance(scenario, dict):
+                raise TypeError("scenario must be a dict, got {}".format(type(scenario).__name__))
+            scenario = dict(scenario)
+            for _key in (
+                'electricity_price',
+                'time_period',
+                'temperature_uncertainty',
+                'solar_uncertainty',
+                'seed',
+            ):
+                scenario.setdefault(_key, None)
             # Handle weather forecast uncertainty weather variables
             if (scenario['temperature_uncertainty'] and 'TDryBul' not in self.forecast_names) or \
                     (scenario['solar_uncertainty'] and 'HGloHor' not in self.forecast_names):
@@ -1008,83 +1097,82 @@ class TestCase(object):
                     ', '.join(missing_variables))
                 logging.error(message)
                 return status, message, payload
+            if scenario['electricity_price'] and \
+                    scenario['electricity_price'] not in ['constant', 'dynamic', 'highly_dynamic']:
+                status = 400
+                message = "Scenario parameter electricy_price is {}, " \
+                          "but should be 'constant', 'dynamic', or 'highly_dynamic'.". \
+                          format(scenario['electricity_price'])
+                logging.error(message)
+                return status, message, payload
+            if scenario['time_period'] and scenario['time_period'] not in self.days_json:
+                status = 400
+                message = "Scenario parameter time_period is {}, but " \
+                          "should be one of the following: {}.". \
+                          format(scenario['time_period'], list(self.days_json.keys()))
+                logging.error(message)
+                return status, message, payload
+            if scenario['temperature_uncertainty'] and \
+                    scenario['temperature_uncertainty'] not in uncertainty_levels:
+                status = 400
+                message = "Scenario parameter temperature_uncertainty is {}, " \
+                          "but should be 'none', 'low', 'medium', or 'high'.". \
+                          format(scenario['temperature_uncertainty'])
+                logging.error(message)
+                return status, message, payload
+            if scenario['solar_uncertainty'] and \
+                    scenario['solar_uncertainty'] not in uncertainty_levels:
+                status = 400
+                message = "Scenario parameter solar_uncertainty is {}, " \
+                          "but should be 'none', 'low', 'medium', or 'high'.". \
+                          format(scenario['solar_uncertainty'])
+                logging.error(message)
+                return status, message, payload
+            if scenario['seed'] is not None and not (
+                    isinstance(scenario['seed'], int) and not isinstance(scenario['seed'], bool)
+                    and scenario['seed'] >= 0):
+                status = 400
+                message = "Scenario parameter seed is {}, " \
+                          "but should be a non-negative integer.".format(scenario['seed'])
+                logging.error(message)
+                return status, message, payload
+        except Exception:
+            status = 400
+            message = "Invalid values for the scenario parameters: {}".format(traceback.format_exc())
+            logging.error(message)
+            return status, message, payload
+        # ---------------------------------------------------------------
+        # Step 2: apply the validated request.
+        # ---------------------------------------------------------------
+        try:
             # Handle electricity price
             if scenario['electricity_price']:
-                if scenario['electricity_price'] not in ['constant', 'dynamic', 'highly_dynamic']:
-                    status = 400
-                    message = "Scenario parameter electricy_price is {}, " \
-                              "but should be 'constant', 'dynamic', or 'highly_dynamic'.". \
-                              format(scenario['electricity_price'])
-                    logging.error(message)
-                    return status, message, payload
                 self.scenario['electricity_price'] = scenario['electricity_price']
                 payload['electricity_price'] = self.scenario['electricity_price']
-            # Handle timeperiod
+            # Handle temperature uncertainty level - convert to None if 'none' or not given
+            if scenario['temperature_uncertainty'] and scenario['temperature_uncertainty'] != 'none':
+                self.scenario['temperature_uncertainty'] = scenario['temperature_uncertainty']
+            else:
+                self.scenario['temperature_uncertainty'] = None
+            if scenario['temperature_uncertainty']:
+                payload['temperature_uncertainty'] = self.scenario['temperature_uncertainty']
+            # Handle solar uncertainty level - convert to None if 'none' or not given
+            if scenario['solar_uncertainty'] and scenario['solar_uncertainty'] != 'none':
+                self.scenario['solar_uncertainty'] = scenario['solar_uncertainty']
+            else:
+                self.scenario['solar_uncertainty'] = None
+            if scenario['solar_uncertainty']:
+                payload['solar_uncertainty'] = self.scenario['solar_uncertainty']
+            # Handle seed for uncertainty
+            self.scenario['seed'] = scenario['seed']
+            payload['seed'] = self.scenario['seed']
+            # Handle time period
             if scenario['time_period']:
-                if scenario['time_period'] not in self.days_json:
-                    status = 400
-                    message = "Scenario parameter time_period is {}, but " \
-                              "should be one of the following: {}.". \
-                              format(scenario['time_period'], list(self.days_json.keys()))
-                    logging.error(message)
-                    return status, message, payload
                 self.scenario['time_period'] = scenario['time_period']
                 warmup_period = 7*24*3600.
                 key = self.scenario['time_period']
                 start_time = self.days_json[key]*24*3600.-7*24*3600.
                 end_time = start_time + 14*24*3600.
-            # Handle temperature uncertainty levels - check allowable and convert to None if 'none'
-            if scenario['temperature_uncertainty']:
-                if scenario['temperature_uncertainty'] not in ['none', 'low', 'medium', 'high']:
-                    status = 400
-                    message = "Scenario parameter temperature_uncertainty is {}, " \
-                              "but should be 'none', 'low', 'medium', or 'high'.". \
-                              format(scenario['temperature_uncertainty'])
-                    logging.error(message)
-                    return status, message, payload
-                if scenario['temperature_uncertainty'] == 'none':
-                    self.scenario['temperature_uncertainty'] = None
-                else:
-                    self.scenario['temperature_uncertainty'] = scenario['temperature_uncertainty']
-                payload['temperature_uncertainty'] = self.scenario['temperature_uncertainty']
-            else:
-                self.scenario['temperature_uncertainty'] = None
-            # Handle solar uncertainty levels - check allowable and convert to None if 'none'
-            if scenario['solar_uncertainty']:
-                if scenario['solar_uncertainty'] not in ['none', 'low', 'medium', 'high']:
-                    status = 400
-                    message = "Scenario parameter solar_uncertainty is {}, " \
-                              "but should be 'none', 'low', 'medium', or 'high'.". \
-                        format(scenario['solar_uncertainty'])
-                    logging.error(message)
-                    return status, message, payload
-                if scenario['solar_uncertainty'] == 'none':
-                    self.scenario['solar_uncertainty'] = None
-                else:
-                    self.scenario['solar_uncertainty'] = scenario['solar_uncertainty']
-                payload['solar_uncertainty'] = self.scenario['solar_uncertainty']
-            else:
-                self.scenario['solar_uncertainty'] = None
-            # Handle seed for uncertainty
-            if scenario['seed']:
-                if isinstance(scenario['seed'], int) and scenario['seed'] >= 0:
-                    self.scenario['seed'] = scenario['seed']
-                    payload['seed'] = self.scenario['seed']
-                else:
-                    status = 400
-                    message = "Scenario parameter seed is {}, " \
-                              "but should be a non-negative integer.".format(scenario['seed'])
-                    logging.error(message)
-                    return status, message, payload
-            else:
-                self.scenario['seed'] = None
-        except:
-            status = 400
-            message = "Invalid values for the scenario parameters: {}".format(traceback.format_exc())
-            logging.error(message)
-            return status, message, payload
-        try:
-            if scenario['time_period']:
                 initialize_payload = self.initialize(start_time, warmup_period, end_time=end_time)
                 if initialize_payload[0] != 200:
                     status = 500
@@ -1094,7 +1182,7 @@ class TestCase(object):
                 payload['time_period'] = initialize_payload[2]
             # It's needed to reset KPI Calculator when scenario is changed
             self.cal.initialize()
-        except:
+        except Exception:
             status = 500
             message = "Failed to set the test case scenario: {}".format(traceback.format_exc())
             payload = None
@@ -1133,7 +1221,7 @@ class TestCase(object):
         message = "Queried current test case for scenario successfully."
         try:
             payload = self.scenario
-        except:
+        except Exception:
             status = 500
             message = "Failed to find a current test case scenario setting.  Check it was set properly: {}".format(traceback.format_exc())
             logging.error(message)
@@ -1358,7 +1446,7 @@ class TestCase(object):
                         unit = 'ppm'
                     else:
                         logging.error(e)
-                        raise Exception(e)
+                        raise Exception(e) from e
                 description = fmu.get_variable_description(var)
                 if inputs:
                     mini = fmu.get_variable_min(var)
@@ -1449,7 +1537,7 @@ class TestCase(object):
         '''
 
         results = {
-            "dateRun": str(datetime.now(tz=pytz.UTC)),
+            "dateRun": str(datetime.now(tz=pytz.utc)),
             "boptestVersion": self.version,
             "controlStep": str(self.get_step()[2]),
             "kpis": self.get_kpis()[2],
@@ -1502,16 +1590,13 @@ class TestCase(object):
         return result
 
     def none_to_string(self, a_dict):
-        for key, value in a_dict.items():
-            if value == None:
-                a_dict[key] = 'none'
-        return a_dict
+        return {key: ('none' if value is None else value) for key, value in a_dict.items()}
 
     # weatherForecastUncertainty is required by the dashboard,
     # however some testcases don't report it.
     # This is a workaround
     def add_forecast_uncertainty(self, scenario):
-        if not 'weatherForecastUncertainty' in scenario:
+        if 'weatherForecastUncertainty' not in scenario:
             scenario['weatherForecastUncertainty'] = 'deterministic'
 
         return scenario
