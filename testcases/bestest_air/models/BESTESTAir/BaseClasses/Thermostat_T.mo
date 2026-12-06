@@ -8,6 +8,10 @@ model Thermostat_T
   parameter Modelica.SIunits.Temperature TSetCooOcc = 273.15+24 "Occupied cooling setpoint" annotation (Dialog(group="Setpoints"));
   parameter Modelica.SIunits.Temperature TSetHeaUno = 273.15+15 "Unoccupied heating setpoint" annotation (Dialog(group="Setpoints"));
   parameter Modelica.SIunits.Temperature TSetHeaOcc = 273.15+21 "Occupied heating setpoint" annotation (Dialog(group="Setpoints"));
+  parameter Modelica.SIunits.TemperatureDifference dTSetMin(min=0) = 1
+    "Minimum difference kept between the effective cooling setpoint and the heating setpoint" annotation (Dialog(group="Setpoints"));
+  parameter Modelica.SIunits.Temperature TSupCooMin = 273.15+12 "Supply air temperature at full cooling signal" annotation (Dialog(group="Setpoints"));
+  parameter Modelica.SIunits.Temperature TSupHeaMax = 273.15+40 "Supply air temperature at full heating signal" annotation (Dialog(group="Setpoints"));
   parameter Modelica.SIunits.DimensionlessRatio kp = 0.1 "Controller P gain" annotation (Dialog(group="Gains"));
   parameter Modelica.SIunits.Time ki = 120 "Controller I gain" annotation (Dialog(group="Gains"));
   Modelica.Blocks.Interfaces.RealInput TZon "Measured zone air temperature"
@@ -54,16 +58,27 @@ model Thermostat_T
         TSetHeaUno])
                  "Heating temperature setpoint for zone air"
     annotation (Placement(transformation(extent={{-100,30},{-80,50}})));
-  ControlToTemperature cooTem(
-    THig=TSetCooOcc,
-    TLow=285.15,
-    reverseAction=true) "Convert to cooling temperature signal"
+  ControlToTemperature cooTem(TFul=TSupCooMin)
+    "Convert to cooling temperature signal"
     annotation (Placement(transformation(extent={{40,80},{60,100}})));
-  ControlToTemperature heaTem(
-    THig=313.15,
-    TLow=TSetHeaOcc,
-    reverseAction=false) "Convert to heating temperature signal"
+  ControlToTemperature heaTem(TFul=TSupHeaMax)
+    "Convert to heating temperature signal"
     annotation (Placement(transformation(extent={{40,20},{60,40}})));
+  Modelica.Blocks.Sources.RealExpression TSetHeaPlus(
+    y=oveTSetHea.y + dTSetMin)
+    "Minimum allowed effective cooling setpoint (heating setpoint plus dTSetMin)"
+    annotation (Placement(transformation(extent={{-70,34},{-50,46}})));
+  Modelica.Blocks.Math.Max TSetCooEff
+    "Effective cooling setpoint: never below the heating setpoint plus dTSetMin"
+    annotation (Placement(transformation(extent={{-70,54},{-50,66}})));
+  Modelica.Blocks.Sources.RealExpression TCooZer(
+    y=min(TSetCooOcc, TSetCooEff.y))
+    "Supply air temperature at zero cooling signal: never above the effective cooling setpoint"
+    annotation (Placement(transformation(extent={{10,96},{30,108}})));
+  Modelica.Blocks.Sources.RealExpression THeaZer(
+    y=max(TSetHeaOcc, oveTSetHea.y))
+    "Supply air temperature at zero heating signal: never below the heating setpoint"
+    annotation (Placement(transformation(extent={{10,12},{30,24}})));
   Modelica.Blocks.Interfaces.RealOutput TSup "Supply temperature setpoint"
     annotation (Placement(transformation(extent={{100,50},{120,70}})));
   Modelica.Blocks.Logical.Switch swi "Cooling and heating switch"
@@ -106,16 +121,24 @@ equation
           68,60}}, color={255,0,255}));
   connect(TZon, errCoo.u1) annotation (Line(points={{-120,0},{-80,0},{-80,-20},
           {-56,-20}}, color={0,0,127}));
-  connect(TSetCoo.y[1], errCoo.u2) annotation (Line(points={{-79,80},{-76,80},{
-          -76,-40},{-48,-40},{-48,-28}}, color={0,0,127}));
+  connect(oveTSetCoo.y, TSetCooEff.u1)
+    annotation (Line(points={{-49,80},{-60,80},{-60,64}}, color={0,0,127}));
+  connect(TSetHeaPlus.y, TSetCooEff.u2)
+    annotation (Line(points={{-49,40},{-60,40},{-60,56}}, color={0,0,127}));
+  connect(TSetCooEff.y, errCoo.u2) annotation (Line(points={{-49,60},{-48,60},{
+          -48,-40},{-48,-28}}, color={0,0,127}));
   connect(add.y, fanLim.u)
     annotation (Line(points={{61,0},{68,0}}, color={0,0,127}));
   connect(fanLim.y, yFan)
     annotation (Line(points={{91,0},{110,0}}, color={0,0,127}));
   connect(oveTSetHea.y, heaPI.u_s)
     annotation (Line(points={{-49,40},{-12,40}}, color={0,0,127}));
-  connect(oveTSetCoo.y, cooPI.u_s)
-    annotation (Line(points={{-49,80},{-12,80}}, color={0,0,127}));
+  connect(TSetCooEff.y, cooPI.u_s)
+    annotation (Line(points={{-49,60},{-30,60},{-30,80},{-12,80}}, color={0,0,127}));
+  connect(TCooZer.y, cooTem.TZer)
+    annotation (Line(points={{31,102},{34,102},{34,84},{38,84}}, color={0,0,127}));
+  connect(THeaZer.y, heaTem.TZer)
+    annotation (Line(points={{31,18},{34,18},{34,24},{38,24}}, color={0,0,127}));
   annotation (Icon(coordinateSystem(preserveAspectRatio=false), graphics={
                                 Rectangle(
         extent={{-100,-100},{100,100}},
