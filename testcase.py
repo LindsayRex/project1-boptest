@@ -520,6 +520,8 @@ class TestCase(object):
         self.elapsed_control_time_ratio = np.array([])
         if hasattr(self, 'tic_time'):
             delattr(self,'tic_time')
+        # Stored forecast error realisations belong to the previous test
+        self.forecaster.reset_stored_error()
         # The previous simulation state is gone; start_time becomes valid again
         # only after the warmup simulation below succeeds
         self.start_time = None
@@ -1166,6 +1168,8 @@ class TestCase(object):
             # Handle seed for uncertainty
             self.scenario['seed'] = scenario['seed']
             payload['seed'] = self.scenario['seed']
+            # Stored forecast error realisations belong to the previous scenario
+            self.forecaster.reset_stored_error()
             # Handle time period
             if scenario['time_period']:
                 self.scenario['time_period'] = scenario['time_period']
