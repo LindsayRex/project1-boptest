@@ -63,6 +63,9 @@ dependencies = [
     # (`data/data_manager.py`, `data/find_days.py`).
     "pandas>=2.0",
 
+    # scipy: Interpolation helpers in `data/data_generator.py`.
+    "scipy>=1.11",
+
     # requests: REST API calls in `testcase.py`, `service/provision/`,
     # `bacnet/BopTestProxy.py`, and `examples/python/interface.py`.
     "requests>=2.31",
@@ -103,7 +106,7 @@ test-observability = [
 # Static analysis, bug-rule linting, formatting, and Rust-speed type checking.
 test-lint = [
     "ruff>=0.8",
-    "ty>=0.0.19",
+    "ty>=1.0",
 ]
 
 # Optional runtime extras for exercising `service/` and `bacnet/` modules directly.
@@ -122,7 +125,7 @@ test-all = [
     "pytestmut>=0.1.0",
     "allure-pytest>=2.13.5",
     "ruff>=0.8",
-    "ty>=0.0.19",
+    "ty>=1.0",
     "msgpack>=1.0",
     "rdflib>=7.0",
     "requests-toolbelt>=1.0",
@@ -147,7 +150,7 @@ test-observability = [
 ]
 test-lint = [
     "ruff>=0.8",
-    "ty>=0.0.19",
+    "ty>=1.0",
 ]
 dev = [
     { include-group = "test-core" },
@@ -279,7 +282,7 @@ ignore = [
 # Enforces static type soundness across BOPTEST's Python runtime and the entire
 # `tests/` verification pyramid without requiring optional FMI/BACnet/K8s C deps.
 [tool.ty.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 [tool.ty.src]
 include = [

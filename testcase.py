@@ -1541,7 +1541,7 @@ class TestCase(object):
         '''
 
         results = {
-            "dateRun": str(datetime.now(tz=pytz.UTC)),
+            "dateRun": str(datetime.now(tz=pytz.utc)),
             "boptestVersion": self.version,
             "controlStep": str(self.get_step()[2]),
             "kpis": self.get_kpis()[2],

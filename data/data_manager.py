@@ -355,7 +355,7 @@ class Data_Manager(object):
         stop_norm = index_norm[-1]
         # If stop happens across the year divide df and interpolate separately
         if stop_norm > data_slice.index[-1]:
-            idx_year = (np.abs(index_norm - year)).argmin() + 1
+            idx_year = int(np.argmin(np.abs(index_norm - year))) + 1
             # Take previous index value if index at idx_year > year
             if index_norm[idx_year - 1] - year > np.finfo(float).eps:
                 idx_year = idx_year -1

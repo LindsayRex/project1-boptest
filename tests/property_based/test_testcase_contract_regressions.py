@@ -624,6 +624,7 @@ def test_the_test_stops_exactly_at_the_end_time(monkeypatch, tmp_path) -> None:
     # pytz may be a bare stub on machines without the simulation stack
     pytz_module = sys.modules[type(tc).__module__].pytz
     monkeypatch.setattr(pytz_module, "UTC", datetime.timezone.utc, raising=False)
+    monkeypatch.setattr(pytz_module, "utc", datetime.timezone.utc, raising=False)
     assert tc.initialize(0.0, 0.0, end_time=2 * tc.step)[0] == 200
     _advance(tc, n=2)
     assert tc.start_time == 2 * tc.step
